@@ -8,8 +8,15 @@ if [ "$#" -gt 0 ]; then shift; fi
 scratch=${THERM2_BUILD_PATH:-.build}
 swift build --scratch-path "$scratch" --configuration "$configuration" --product Therm2 "$@"
 bin_dir=$(swift build --scratch-path "$scratch" --configuration "$configuration" --show-bin-path "$@")
-if [ "${THERM2_NO_XCODE:-}" = 1 ]; then
-    # Command Line Tools lack actool: pack the committed PNG exports with iconutil.
+# Command Line Tools lack actool. THERM2_NO_XCODE=1 forces the fallback icon, 0 requires
+# Xcode, and unset picks the fallback only when actool is missing.
+no_xcode=${THERM2_NO_XCODE:-}
+if [ -z "$no_xcode" ] && ! xcrun --find actool >/dev/null 2>&1; then
+    no_xcode=1
+    echo 'Xcode not found: using the committed icon PNGs, without Liquid Glass.' >&2
+fi
+if [ "$no_xcode" = 1 ]; then
+    # Pack the committed PNG exports with iconutil.
     # The bundle gets no Assets.car, so macOS 26 shows this icon without Liquid Glass.
     iconset=build/icons-noxcode/AppIcon.iconset
     rm -rf build/icons-noxcode

@@ -10,10 +10,11 @@ make dmg      # universal release app + DMG and SHA-256 checksum in build/
 make install  # Copy Therm2.app into /Applications
 ```
 
-Without Xcode (Command Line Tools only), run `make noxcode`: it skips the `actool` icon
-step and packs the committed `Resources/Assets.xcassets` PNGs with `iconutil`, so the icon
-has no Liquid Glass variant. `THERM2_NO_XCODE=1` does the same for other targets, such as
-`THERM2_NO_XCODE=1 make install`. The Command Line Tools must still provide Swift 6.2 and
+Without Xcode (Command Line Tools only), `make`, `make run`, and `make install` detect the
+missing `actool`, say so, and pack the committed `Resources/Assets.xcassets` PNGs with
+`iconutil`, so the icon has no Liquid Glass variant. `make noxcode` or `THERM2_NO_XCODE=1`
+forces that build, and `THERM2_NO_XCODE=0` requires Xcode; `make dmg` requires it unless
+`THERM2_NO_XCODE=1` is set. The Command Line Tools must still provide Swift 6.2 and
 the macOS 26 SDK or newer: the `#available` checks only guard at run time, so
 `NSGlassEffectView` does not compile against an older SDK.
 

@@ -5,8 +5,8 @@ DESTDIR = /Applications
 all:
 	./scripts/build.sh release
 
-# Build with only the Command Line Tools (no Xcode): packs the committed icon PNGs.
-# THERM2_NO_XCODE=1 also works with other targets, e.g. `THERM2_NO_XCODE=1 make install`.
+# Force the build used when Xcode is missing: packs the committed icon PNGs.
+# Plain `make` picks it automatically when only the Command Line Tools are installed.
 noxcode:
 	THERM2_NO_XCODE=1 ./scripts/build.sh release
 

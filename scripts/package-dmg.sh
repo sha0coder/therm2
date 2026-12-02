@@ -12,6 +12,8 @@ app=build/Therm2.app
 binary="$app/Contents/MacOS/Therm2"
 # Multi-architecture SwiftPM builds use Xcode's build system, which fails to
 # resolve SwiftTermBuildInfoPlugin. Build each slice with native SwiftPM instead.
+# Release images need the actool icon: fail without Xcode unless the caller opts out.
+export THERM2_NO_XCODE=${THERM2_NO_XCODE:-0}
 for arch in arm64 x86_64; do
     ./scripts/build.sh release --build-system native --arch "$arch"
     cp "$binary" "$work/Therm2-$arch"
