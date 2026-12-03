@@ -374,6 +374,8 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
             layoutContent()
         case .scrollback:
             for pane in tabs.flatMap(\.panes) { pane.changeScrollback(preferences.scrollbackSize) }
+        case .metalRendering:
+            for pane in tabs.flatMap(\.panes) { pane.applyPreferredRenderer() }
         case .dimming:
             for tab in tabs {
                 for pane in tab.panes { pane.setFocused(pane === tab.activePane) }

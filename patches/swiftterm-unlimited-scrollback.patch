@@ -1,8 +1,8 @@
 diff --git a/Sources/SwiftTerm/Buffer.swift b/Sources/SwiftTerm/Buffer.swift
-index 20e714f..055c36a 100644
+index 12c7ad4..0358d26 100644
 --- a/Sources/SwiftTerm/Buffer.swift
 +++ b/Sources/SwiftTerm/Buffer.swift
-@@ -861,7 +861,7 @@ public final class Buffer {
+@@ -875,7 +875,7 @@ public final class Buffer {
          self.scrollback = scrollback
          self.defaultBidiState = bidiState
          
@@ -11,7 +11,7 @@ index 20e714f..055c36a 100644
          _lines = CircularBufferLineList (maxLength: len)
          // Must precede setupLinesCallbacks: attaching a line stamps `selfRef`.
          selfRef = BufferRef (self)
-@@ -890,6 +890,10 @@ public final class Buffer {
+@@ -904,6 +904,10 @@ public final class Buffer {
  
      public func getCorrectBufferLength (_ rows: Int) -> Int
      {
@@ -22,7 +22,7 @@ index 20e714f..055c36a 100644
          if hasScrollback {
              let correct = rows + (scrollback ?? 0)
              return correct > Int32.max ? Int (Int32.max) : correct
-@@ -898,6 +902,15 @@ public final class Buffer {
+@@ -912,6 +916,15 @@ public final class Buffer {
          }
      }
      
@@ -38,7 +38,7 @@ index 20e714f..055c36a 100644
      public func getNullCell (attribute: Attribute? = nil) -> CharData
      {
          let fgbg = attribute == nil ? Attribute.empty : attribute!.justColor ()
-@@ -1191,9 +1204,17 @@ public final class Buffer {
+@@ -1205,9 +1218,17 @@ public final class Buffer {
          lines.trimStart (count: amountToTrim)
          yBase = 0
          yDisp = 0
@@ -56,7 +56,7 @@ index 20e714f..055c36a 100644
      public func changeHistorySize (_ newScrollback: Int?)
      {
          self.scrollback = newScrollback
-@@ -1767,6 +1788,7 @@ public final class Buffer {
+@@ -1781,6 +1802,7 @@ public final class Buffer {
                  continue
              }
              let linesToAdd = destLineLengths.count - wrappedLines.count
@@ -65,10 +65,10 @@ index 20e714f..055c36a 100644
              var trimmedLines: Int
              if yBase == 0 && self.y != lines.count - 1 {
 diff --git a/Sources/SwiftTerm/Terminal.swift b/Sources/SwiftTerm/Terminal.swift
-index 0bef609..8efe181 100644
+index e735a1d..bf91325 100644
 --- a/Sources/SwiftTerm/Terminal.swift
 +++ b/Sources/SwiftTerm/Terminal.swift
-@@ -4918,6 +4918,7 @@ open class Terminal {
+@@ -4998,6 +4998,7 @@ open class Terminal {
                  buffer.linesTop = 0
                  buffer.yBase = max (buffer.yBase - scrollBackSize, 0)
                  buffer.yDisp = max (buffer.yDisp - scrollBackSize, 0)
@@ -76,7 +76,7 @@ index 0bef609..8efe181 100644
              }
              break;
          default:
-@@ -8677,6 +8678,7 @@ open class Terminal {
+@@ -8759,6 +8760,7 @@ open class Terminal {
                           lines: borrowing CircularBufferLineList,
                           wrapCause: BufferLine.WrapCause)
      {
@@ -85,10 +85,10 @@ index 0bef609..8efe181 100644
          // The steady-state normal-screen case only rotates one full scrollback
          // ring and clears the recycled row. Keep it out of the general region
 diff --git a/Sources/SwiftTerm/TerminalOptions.swift b/Sources/SwiftTerm/TerminalOptions.swift
-index 987b480..71496c9 100644
+index 714e24f..dc970dc 100644
 --- a/Sources/SwiftTerm/TerminalOptions.swift
 +++ b/Sources/SwiftTerm/TerminalOptions.swift
-@@ -175,6 +175,7 @@ public struct TerminalOptions: Sendable {
+@@ -431,6 +431,7 @@ public struct TerminalOptions: Sendable {
      /// Deprecated?   The new accessibility work will make this useless
      public var screenReaderMode: Bool
      /// Size of the scrollback buffer, defaults to 500 lines

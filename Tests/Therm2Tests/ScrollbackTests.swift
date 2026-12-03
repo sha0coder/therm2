@@ -11,6 +11,49 @@ struct ScrollbackTests {
         String(decoding: pane.getBufferAsData(), as: UTF8.self)
     }
 
+    private struct TestImage: TerminalImage {
+        let pixelWidth = 1
+        let pixelHeight = 1
+        var col = 0
+    }
+
+    @Test(arguments: [false, true])
+    func clearingLimitedHistoryReleasesRowsInWrappedRing(eraseSavedLines: Bool) {
+        let pane = TerminalPane(directory: NSTemporaryDirectory())
+        pane.changeScrollback(20)
+        let capacity = pane.withTerminal { $0.rows + 20 }
+        pane.feed(text: String(repeating: "history\r\n", count: capacity) + "VISIBLE")
+        weak var oldestRow: BufferLine?
+        pane.withTerminal { terminal in
+            let buffer = terminal.normalBuffer
+            #expect(buffer.yBase == 20)
+            #expect(buffer.lines.getStartIndex() != 0)
+            oldestRow = buffer.lines[0]
+            buffer.attachImage(TestImage(), toLineAt: 0)
+            #expect(buffer.hasAnyImages)
+        }
+        #expect(oldestRow != nil)
+
+        if eraseSavedLines {
+            pane.feed(text: "\u{1b}[3J")
+        } else {
+            pane.withTerminal { $0.clearScrollback() }
+        }
+
+        #expect(oldestRow == nil)
+        #expect(contents(pane).contains("VISIBLE"))
+        pane.withTerminal { terminal in
+            let buffer = terminal.normalBuffer
+            #expect(!buffer.hasAnyImages)
+            #expect(buffer.lines.count == terminal.rows)
+            #expect(buffer.lines.maxLength == terminal.rows + 20)
+        }
+
+        pane.feed(text: String(repeating: "\r\nregrown", count: 25))
+        #expect(contents(pane).contains("regrown"))
+        pane.withTerminal { #expect($0.normalBuffer.yBase == 20) }
+    }
+
     @Test func limitedHistoryTrimsOldLinesAndUnlimitedHistoryGrowsAcrossResizes() {
         let preferences = Preferences.shared
         let originalLimit = preferences.scrollbackLimit

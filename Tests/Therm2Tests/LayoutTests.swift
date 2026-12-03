@@ -144,16 +144,18 @@ struct LayoutTests {
             #expect(active.nativeBackgroundColor == preferences.terminalBackgroundColor)
         }
 
-        try expectBackgrounds(brightness: 0.85)
+        try expectBackgrounds(brightness: 1)
         preferences.backgroundColor = NSColor(srgbRed: 0.6, green: 0.3, blue: 0.1, alpha: 1)
         controller.applyPreferences(.background)
-        try expectBackgrounds(brightness: 0.85)
+        try expectBackgrounds(brightness: 1)
         preferences.inactiveTextDimming = 0.5
         controller.applyPreferences(.dimming)
-        try expectBackgrounds(brightness: 0.75)
+        try expectBackgrounds(brightness: 1)
+        #expect((inactive.layoutView as? TerminalPaneFrame)?.dimming == 0.5)
         preferences.glassyWindow = true
         controller.applyPreferences(.glass)
         try expectBackgrounds(brightness: 0.75, alpha: 0.18)
+        #expect((inactive.layoutView as? TerminalPaneFrame)?.dimming == 0)
         preferences.dimBackground = false
         controller.applyPreferences(.dimming)
         try expectBackgrounds(brightness: 1, alpha: 0.18)

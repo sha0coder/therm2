@@ -120,10 +120,14 @@ final class TerminalPane: LocalProcessTerminalView {
     func setFocused(_ focused: Bool) {
         let preferences = Preferences.shared
         let dimming = focused ? 0 : CGFloat(preferences.inactiveTextDimming)
-        foregroundBrightness = 1 - dimming
-        nativeBackgroundColor = preferences.backgroundColor(brightness: preferences.dimBackground ? 1 - dimming / 2 : 1)
+        let glassy = preferences.glassyWindow
+        foregroundBrightness = glassy ? 1 - dimming : 1
+        nativeBackgroundColor = preferences.backgroundColor(brightness: glassy && preferences.dimBackground ? 1 - dimming / 2 : 1)
             .withAlphaComponent(preferences.terminalBackgroundColor.alphaComponent)
-        layoutView.needsDisplay = true
+        if let frame = layoutView as? TerminalPaneFrame {
+            frame.setDimming(glassy ? 0 : dimming)
+            frame.updateMarginColor()
+        }
     }
 
     func setFontSize(_ size: CGFloat) {
@@ -153,16 +157,33 @@ final class TerminalPane: LocalProcessTerminalView {
     func start() {
         guard !started else { return }
         started = true
-        if ProcessInfo.processInfo.environment["THERM2_METAL"] == "1" {
-            do { try setUseMetal(true) }
-            catch { NSLog("Metal unavailable, using Core Graphics: %@", String(describing: error)) }
-        }
+        applyPreferredRenderer()
         let executable = command?.executable ?? Self.shell
         if command == nil { loginShellPath = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path }
         startProcess(executable: executable,
                      args: command?.arguments ?? [], environment: Self.environment,
                      execName: command?.name ?? "-" + URL(fileURLWithPath: executable).lastPathComponent,
                      currentDirectory: directory)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { applyPreferredRenderer() }
+    }
+
+    func applyPreferredRenderer(retryIfBusy: Bool = true) {
+        guard started, !stopped else { return }
+        let useMetal = Preferences.shared.useMetalRendering
+        // Detached tabs can release Metal immediately and defer allocating it until shown.
+        guard useMetal != isUsingMetalRenderer, !useMetal || window != nil else { return }
+        do {
+            try setUseMetal(useMetal)
+            requestRedraw()
+        } catch MetalError.rendererBusy where retryIfBusy {
+            DispatchQueue.main.async { [weak self] in self?.applyPreferredRenderer(retryIfBusy: false) }
+        } catch {
+            NSLog("Could not switch to %@: %@", useMetal ? "Metal" : "Core Graphics", String(describing: error))
+        }
     }
 
     func stop() { Self.stopAll([self]) }
@@ -237,12 +258,20 @@ final class TerminalPane: LocalProcessTerminalView {
 /// Insets the terminal itself so drawing, hit testing, and PTY sizing share the same geometry.
 final class TerminalPaneFrame: NSView {
     let pane: TerminalPane
+    private let marginLayers = [CALayer(), CALayer(), CALayer(), CALayer()]
+    private let dimmingOverlay = PaneDimmingOverlay()
+    private(set) var dimming: CGFloat = 0
 
     init(pane: TerminalPane) {
         self.pane = pane
         super.init(frame: pane.frame)
         autoresizingMask = [.width, .height]
+        wantsLayer = true
+        for marginLayer in marginLayers { layer?.addSublayer(marginLayer) }
         addSubview(pane)
+        dimmingOverlay.frame = bounds
+        dimmingOverlay.autoresizingMask = [.width, .height]
+        addSubview(dimmingOverlay)
         updateMargin()
     }
 
@@ -258,22 +287,42 @@ final class TerminalPaneFrame: NSView {
         updateMargin()
     }
 
+    func setDimming(_ value: CGFloat) {
+        dimming = value
+        dimmingOverlay.alphaValue = value
+        dimmingOverlay.isHidden = value == 0
+    }
+
     func updateMargin() {
         let margin = Preferences.shared.borderMargin
         let horizontal = min(margin, max(0, (bounds.width - 1) / 2))
         let vertical = min(margin, max(0, (bounds.height - 1) / 2))
         let rect = bounds.insetBy(dx: horizontal, dy: vertical)
         if pane.frame != rect { pane.frame = rect }
-        needsDisplay = true
+        // Solid strips avoid a pane-sized drawing surface for the margin.
+        // They stop at the pane edge so glass tint is applied once.
+        let strips = [
+            NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: vertical),
+            NSRect(x: bounds.minX, y: rect.maxY, width: bounds.width, height: vertical),
+            NSRect(x: bounds.minX, y: rect.minY, width: horizontal, height: rect.height),
+            NSRect(x: rect.maxX, y: rect.minY, width: horizontal, height: rect.height)
+        ]
+        let color = pane.nativeBackgroundColor.cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (layer, strip) in zip(marginLayers, strips) {
+            layer.frame = strip
+            layer.backgroundColor = color
+        }
+        CATransaction.commit()
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        pane.nativeBackgroundColor.setFill()
-        // Paint only the margin: tinting beneath the terminal would apply its alpha twice.
-        let margin = NSBezierPath(rect: bounds)
-        margin.appendRect(pane.frame)
-        margin.windingRule = .evenOdd
-        margin.fill()
+    func updateMarginColor() {
+        let color = pane.nativeBackgroundColor.cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for layer in marginLayers { layer.backgroundColor = color }
+        CATransaction.commit()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -282,3 +331,16 @@ final class TerminalPaneFrame: NSView {
     }
 }
 
+
+/// A composited shade keeps all terminal colors and the cursor in sync.
+private final class PaneDimmingOverlay: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("Use init(frame:)") }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}

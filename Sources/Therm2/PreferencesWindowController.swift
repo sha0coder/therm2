@@ -23,6 +23,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
     private let glassOpacity = NSSlider(value: 18, minValue: 0, maxValue: 100, target: nil, action: nil)
     private let glassOpacityLabel = NSTextField(labelWithString: "Glass opacity")
     private let glassOpacityValue = NSTextField(labelWithString: "18%")
+    private let metalRendering = ClickableButton(checkboxWithTitle: "Use Metal rendering", target: nil, action: nil)
     private let checkForUpdates = ClickableButton(checkboxWithTitle: "Check for updates on startup", target: nil, action: nil)
     private let preview: PreferencesPreview
 
@@ -138,7 +139,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         dimmingControls.widthAnchor.constraint(equalToConstant: 220).isActive = true
         dimBackground.target = self
         dimBackground.action = #selector(dimBackgroundChanged)
-        dimBackground.toolTip = "Dim inactive pane backgrounds by half the text dimming amount. Text always uses the slider setting."
+        dimBackground.toolTip = "For glassy windows, dim inactive pane backgrounds by half the text dimming amount. Opaque panes are dimmed as a whole."
 
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "Background"), background],
@@ -181,9 +182,13 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         glassOpacityValue.widthAnchor.constraint(equalToConstant: 34).isActive = true
         let glassOpacityControls = NSStackView(views: [glassOpacityLabel, glassOpacity, glassOpacityValue])
         glassOpacityControls.spacing = 8
+        metalRendering.target = self
+        metalRendering.action = #selector(metalRenderingChanged)
+        metalRendering.toolTip = "Switch renderers without restarting terminal sessions. Uses Core Graphics if Metal cannot start."
         checkForUpdates.target = self
         checkForUpdates.action = #selector(checkForUpdatesChanged)
-        let checkboxes = NSStackView(views: [glassyWindow, glassBlur, glassOpacityControls, nativeFullscreen, notch, emptyTitle, checkForUpdates])
+        let checkboxes = NSStackView(views: [glassyWindow, glassBlur, glassOpacityControls, metalRendering,
+                                           nativeFullscreen, notch, emptyTitle, checkForUpdates])
         checkboxes.orientation = .vertical
         checkboxes.alignment = .leading
         checkboxes.spacing = 8
@@ -253,6 +258,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         glassOpacity.doubleValue = preferences.glassOpacity * 100
         glassOpacityValue.stringValue = "\(Int((preferences.glassOpacity * 100).rounded()))%"
         updateGlassControls()
+        metalRendering.state = preferences.useMetalRendering ? .on : .off
         checkForUpdates.state = preferences.checkForUpdatesOnStartup ? .on : .off
         preview.needsDisplay = true
     }
@@ -325,6 +331,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         preferences.glassOpacity = glassOpacity.doubleValue.rounded() / 100
         glassOpacityValue.stringValue = "\(Int((preferences.glassOpacity * 100).rounded()))%"
     }
+    @objc private func metalRenderingChanged() { preferences.useMetalRendering = metalRendering.state == .on }
     @objc private func checkForUpdatesChanged() { preferences.checkForUpdatesOnStartup = checkForUpdates.state == .on }
     @objc private func resetPreferences() { preferences.reset(); refresh() }
 }

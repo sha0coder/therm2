@@ -24,7 +24,7 @@ Distribution builds need your own Developer ID signature and notarization.
 
 ## Dependency patches
 
-Therm2 pins SwiftTerm upstream `main` at `a480ce66166c9d23798580c1d4d845434b97d24a`.
+Therm2 pins SwiftTerm release `v1.99.5` at `ec2cb009ad72ff56ef7046c5977278ea674f4f85`.
 `make`, `make debug`, and `make test` apply the dependency patches after resolution.
 `make prepare` applies them without building. Preparation accepts a clean checkout or
 one with earlier patches applied, and stops if the SwiftTerm revision or patch state is
@@ -34,11 +34,8 @@ unexpected. A direct `swift build` requires a prepared checkout.
   [Feature patch](../patches/swiftterm-horizontal-scroll.patch), [review fixes](../patches/swiftterm-horizontal-scroll-review.patch)
 - Foreground brightness preserves the handling of explicit underline colors on bold text.
   [Patch](../patches/swiftterm-foreground-brightness.patch)
-- Truecolor output reclaims unused styles when the attribute table fills and keeps renderer
-  attribute caches bounded. [Patch](../patches/swiftterm-style-arena-reclamation.patch)
-- OSC 22 lets terminal programs choose a pointer shape or hide the native pointer over
-  terminal text. The selected shape takes precedence over the link hover cursor.
-  [OSC 22 patch](../patches/swiftterm-mouse-pointer-shapes.patch), [link cursor patch](../patches/swiftterm-link-cursor.patch)
+- SwiftTerm now includes style reclamation, OSC 22 pointer shapes, and link cursor support.
+  The selected pointer shape takes precedence over the link hover cursor.
 - The local-link resolver uses the pane’s PTY directory when opening a link. Command-hover
   shows the original target, and deferred `openDefault()` calls use the directory at the
   time they run. The cursor caches the opening verdict while hovering. Numeric URLs
@@ -48,8 +45,10 @@ unexpected. A direct `swift build` requires a prepared checkout.
 Unlimited scrollback grows the history buffer on demand instead of preallocating
 a large fixed limit. Limited mode keeps 0–1,000,000 lines above the visible screen;
 the default is 1,000. Changes apply to existing panes, and reducing the limit
-discards the oldest excess lines. Clearing unlimited history releases the discarded rows and their storage.
-[Patch](../patches/swiftterm-unlimited-scrollback.patch)
+discards the oldest excess lines. Clearing history releases the discarded rows
+in both modes. Unlimited mode also shrinks its ring of row slots.
+[Unlimited history patch](../patches/swiftterm-unlimited-scrollback.patch),
+[row release patch](../patches/swiftterm-release-trimmed-history.patch)
 
 Local links, including OSC 8 targets, resolve against the pane's current shell directory,
 independently of the new-session directory preference. Existing absolute paths take
@@ -60,14 +59,19 @@ Activatable links show a pointing hand; modifier-gated links use it while Comman
 
 ## Metal renderer
 
-Core Graphics is the default renderer to avoid a GPU surface and glyph atlas per pane.
-To try SwiftTerm's Metal renderer, launch with `THERM2_METAL=1`:
+Core Graphics is the default renderer. SwiftTerm's Metal renderer uses GPU
+surfaces and a glyph atlas per pane, and can use less memory during frequent
+full-screen redraws. Toggle **Use Metal rendering** in Preferences to switch
+renderers while sessions are running. The choice is saved for future launches.
+
+To start a new instance in Metal mode regardless of the saved preference, launch with `THERM2_METAL=1`:
 
 ```sh
 THERM2_METAL=1 build/Therm2.app/Contents/MacOS/Therm2
 ```
 
-Metal falls back to Core Graphics if initialization fails.
+The launch flag does not save a preference. Metal falls back to Core Graphics
+if initialization fails.
 
 ## Microphone
 
@@ -127,9 +131,8 @@ sizes, divider limits, title sanitation, and local directory handling. It also f
 AppKit wheel events through SwiftTerm and checks horizontal/vertical mouse reports,
 cursor-key fallback, fractional travel, gesture boundaries, modifiers, and scrollback.
 Mouse focus, text-field focus preservation, and accumulated pinch zoom are covered too.
-Renderer checks cover text dimming and optional default background dimming at half its
-strength, unchanged black and explicit ANSI backgrounds and selection highlights, and
-restoring colors when focus changes. Cursor-color checks feed OSC 12 and OSC 112
+Renderer checks cover whole-pane dimming for opaque windows and text dimming with optional
+default background dimming for glassy windows, as well as restoring colors when focus changes. Cursor-color checks feed OSC 12 and OSC 112
 through the parser and verify rendered colors and restoration without real-time animation.
 Preferences persistence and bundled font registration are covered. A real PTY test checks directory inheritance without
 OSC 7, matching kernel window size, and SIGWINCH delivery when a pane is split.

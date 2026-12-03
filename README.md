@@ -51,7 +51,7 @@ invoke the executable directly when the caller's directory and environment matte
 
 - One SwiftTerm view and PTY per pane; the `NSSplitView` tree *is* the layout
 - Inactive tabs detach from the window but keep running, rendering suspended
-- Core Graphics by default, Metal opt-in
+- Core Graphics by default, with live Metal switching in Preferences
 - SwiftTerm is the only dependency
 - No telemetry, update checks, session restore, profiles, or background services
 - Configurable scrollback: a line limit (1,000 by default) or unlimited history

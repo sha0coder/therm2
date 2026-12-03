@@ -6,6 +6,19 @@ import Testing
 struct PreferencesTests {
     init() { _ = NSApplication.shared }
 
+    @Test func metalLaunchOverrideAppliesOnlyToTheCurrentLaunch() throws {
+        let domain = "Therm2Tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let preferences = Preferences(defaults: defaults, enableMetalAtLaunch: true)
+        #expect(preferences.useMetalRendering)
+        #expect(!Preferences(defaults: defaults).useMetalRendering)
+        preferences.useMetalRendering = false
+        #expect(!preferences.useMetalRendering)
+        preferences.useMetalRendering = true
+        #expect(Preferences(defaults: defaults).useMetalRendering)
+    }
+
     @Test func settingsPersistColorsFontDimmingNotchAndDirectoryMode() throws {
         let domain = "Therm2Tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
@@ -215,6 +228,11 @@ struct PreferencesTests {
             // The fallback effect view always blurs, so the choice is not offered.
             #expect(blur.isHidden)
         }
+        let metalRendering = try #require(checkboxes.first { $0.title == "Use Metal rendering" })
+        #expect(metalRendering.state == .off)
+        metalRendering.performClick(nil)
+        #expect(preferences.useMetalRendering)
+        #expect(Preferences(defaults: defaults).useMetalRendering)
         let updates = try #require(checkboxes.first { $0.title == "Check for updates on startup" })
         #expect(updates.state == .on)
         updates.performClick(nil)
@@ -226,6 +244,8 @@ struct PreferencesTests {
         #expect(glass.state == .off)
         #expect(blur.state == .off)
         #expect(!blur.isEnabled)
+        #expect(metalRendering.state == .off)
+        #expect(!Preferences(defaults: defaults).useMetalRendering)
         #expect(updates.state == .on)
         let grid = try #require(stack.arrangedSubviews.first as? NSGridView)
         let dimBackground = try #require((0..<grid.numberOfRows).compactMap {
