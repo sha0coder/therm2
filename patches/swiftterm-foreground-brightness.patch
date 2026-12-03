@@ -1,8 +1,8 @@
 diff --git a/Sources/SwiftTerm/Apple/AppleTerminalView.swift b/Sources/SwiftTerm/Apple/AppleTerminalView.swift
-index 9160774..5ed5b96 100644
+index e6286ec..a3e076b 100644
 --- a/Sources/SwiftTerm/Apple/AppleTerminalView.swift
 +++ b/Sources/SwiftTerm/Apple/AppleTerminalView.swift
-@@ -579,6 +579,7 @@ struct FrameViewState: Sendable {
+@@ -605,6 +605,7 @@ struct FrameViewState: Sendable {
      let useBrightColors: Bool
      let collapseBrightColorsToBase: Bool
      let minimumContrastRatio: CGFloat
@@ -10,7 +10,7 @@ index 9160774..5ed5b96 100644
      let translucentCellBackgrounds: Bool
      let bidiHostPolicy: BidiHostPolicy
      let glyphFallbackProvider: (any TerminalGlyphFallbackProvider)?
-@@ -626,6 +627,11 @@ struct FrameViewState: Sendable {
+@@ -652,6 +653,11 @@ struct FrameViewState: Sendable {
          useBrightColors = view.useBrightColors
          collapseBrightColorsToBase = view.collapseBrightColorsToBase
          minimumContrastRatio = view.minimumContrastRatio
@@ -22,7 +22,7 @@ index 9160774..5ed5b96 100644
  #if os(macOS)
          translucentCellBackgrounds = view.translucentCellBackgrounds
  #else
-@@ -722,6 +728,7 @@ struct SnapshotRenderContext {
+@@ -748,6 +754,7 @@ struct SnapshotRenderContext {
      let useBrightColors: Bool
      let collapseBrightColorsToBase: Bool
      let minimumContrastRatio: CGFloat
@@ -30,7 +30,7 @@ index 9160774..5ed5b96 100644
      /// The alpha explicit cell backgrounds are drawn with, or nil when they
      /// stay opaque. Set when `translucentCellBackgrounds` is on and the
      /// default background is translucent; it is the default background's own
-@@ -802,11 +809,11 @@ struct SnapshotRenderContext {
+@@ -828,11 +835,11 @@ struct SnapshotRenderContext {
          effectiveForegroundColor = nativeColors.effectiveForegroundColor
          effectiveBackgroundColor = nativeColors.effectiveBackgroundColor
          selectedTextBackgroundColor = nativeColors.selectedTextBackgroundColor
@@ -44,7 +44,7 @@ index 9160774..5ed5b96 100644
          ansiColors = nativeColors.ansiColors
          selection = SnapshotSelectionResolver(style: style, cols: cols)
          textBlinkVisible = style.textBlinkVisible
-@@ -818,6 +825,7 @@ struct SnapshotRenderContext {
+@@ -844,6 +851,7 @@ struct SnapshotRenderContext {
          useBrightColors = viewState.useBrightColors
          collapseBrightColorsToBase = viewState.collapseBrightColorsToBase
          minimumContrastRatio = viewState.minimumContrastRatio
@@ -52,7 +52,7 @@ index 9160774..5ed5b96 100644
          let defaultBackgroundAlpha = effectiveBackgroundColor.cgColor.alpha
          if viewState.translucentCellBackgrounds && defaultBackgroundAlpha < 1 {
              translucentCellBackgroundAlpha = defaultBackgroundAlpha
-@@ -863,6 +871,7 @@ struct SnapshotRenderContext {
+@@ -890,6 +898,7 @@ struct SnapshotRenderContext {
          identityHasher.combine(useBrightColors)
          identityHasher.combine(collapseBrightColorsToBase)
          identityHasher.combine(minimumContrastRatio)
@@ -60,7 +60,7 @@ index 9160774..5ed5b96 100644
          identityHasher.combine(translucentCellBackgroundAlpha)
          identity = UInt64(bitPattern: Int64(identityHasher.finalize()))
      }
-@@ -2867,6 +2876,9 @@ extension TerminalView {
+@@ -2987,6 +2996,9 @@ extension TerminalView {
          if flags.contains (.dim) {
              fgColor = fgColor.dimmedColor (towards: bgColor)
          }
@@ -89,10 +89,10 @@ index 27432bc..690f910 100644
      func withContrast(atLeast minimumRatio: CGFloat, against background: TTColor) -> TTColor {
          guard minimumRatio > 1,
 diff --git a/Sources/SwiftTerm/Apple/ExternalRenderOwner.swift b/Sources/SwiftTerm/Apple/ExternalRenderOwner.swift
-index 8aed1ba..5a33bf4 100644
+index 5dca5e0..2b9d67a 100644
 --- a/Sources/SwiftTerm/Apple/ExternalRenderOwner.swift
 +++ b/Sources/SwiftTerm/Apple/ExternalRenderOwner.swift
-@@ -173,6 +173,7 @@ extension FrameViewState {
+@@ -175,6 +175,7 @@ extension FrameViewState {
          useBrightColors = view.useBrightColors
          collapseBrightColorsToBase = view.collapseBrightColorsToBase
          minimumContrastRatio = view.minimumContrastRatio
@@ -101,7 +101,7 @@ index 8aed1ba..5a33bf4 100644
          glyphFallbackProvider = view.glyphFallbackProvider
      }
 diff --git a/Sources/SwiftTerm/Apple/SnapshotTextBuilder.swift b/Sources/SwiftTerm/Apple/SnapshotTextBuilder.swift
-index ec08185..17c4fde 100644
+index ed6070e..ce7493f 100644
 --- a/Sources/SwiftTerm/Apple/SnapshotTextBuilder.swift
 +++ b/Sources/SwiftTerm/Apple/SnapshotTextBuilder.swift
 @@ -125,6 +125,8 @@ final class SnapshotTextBuilder {
@@ -113,7 +113,7 @@ index ec08185..17c4fde 100644
  
      private struct FallbackFontKey: Hashable {
          let baseFont: ObjectIdentifier
-@@ -366,9 +368,9 @@ final class SnapshotTextBuilder {
+@@ -368,9 +370,9 @@ final class SnapshotTextBuilder {
              // still applies to it, as it does to any other color.
              foregroundColor = linkColor
          }
@@ -126,7 +126,7 @@ index ec08185..17c4fde 100644
          // SwiftTerm owns cell placement. A BiDi layout is already in visual
          // order, and rows on the legacy and explicit-LTR paths must keep
          // logical cell order, so CoreText must not reorder anything. Every row
-@@ -392,6 +394,7 @@ final class SnapshotTextBuilder {
+@@ -394,6 +396,7 @@ final class SnapshotTextBuilder {
          if flags.contains(.underline) {
              let color = attribute.underlineColor.map {
                  mapColor(color: $0, isFg: true, isBold: false, context: context)
@@ -134,7 +134,7 @@ index ec08185..17c4fde 100644
              } ?? foregroundColor
              let variant = attribute.underlineStyle == .none ? UnderlineStyle.single : attribute.underlineStyle
              result[.underlineColor] = color
-@@ -915,8 +918,8 @@ final class SnapshotTextBuilder {
+@@ -917,8 +920,8 @@ final class SnapshotTextBuilder {
              foregroundColor = .color(dimmedColor(foregroundColor, towards: backgroundColor,
                                                   context: context))
          }
@@ -145,7 +145,7 @@ index ec08185..17c4fde 100644
          var style = PlainRunStyle(fontIndex: fontIndex,
                                    foreground: foregroundColor,
                                    shapeColor: shapeColor,
-@@ -928,7 +931,7 @@ final class SnapshotTextBuilder {
+@@ -930,7 +933,7 @@ final class SnapshotTextBuilder {
          }
          if flags.contains(.underline) {
              let color = attribute.underlineColor.map {
@@ -154,7 +154,7 @@ index ec08185..17c4fde 100644
              } ?? foregroundColor
              let variant = attribute.underlineStyle == .none ? UnderlineStyle.single : attribute.underlineStyle
              style.underline = PlainUnderline(color: color,
-@@ -982,6 +985,21 @@ final class SnapshotTextBuilder {
+@@ -984,6 +987,21 @@ final class SnapshotTextBuilder {
          }
      }
  
@@ -177,10 +177,10 @@ index ec08185..17c4fde 100644
                                context: SnapshotRenderContext) -> TTColor
      {
 diff --git a/Sources/SwiftTerm/Mac/MacTerminalView.swift b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-index 6024e73..c33e715 100644
+index ee16c9e..dd50ce9 100644
 --- a/Sources/SwiftTerm/Mac/MacTerminalView.swift
 +++ b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-@@ -1513,6 +1513,16 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -1550,6 +1550,16 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
          }
      }
  

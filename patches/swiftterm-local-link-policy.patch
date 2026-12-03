@@ -1,8 +1,8 @@
 diff --git a/Sources/SwiftTerm/Apple/AppleTerminalView.swift b/Sources/SwiftTerm/Apple/AppleTerminalView.swift
-index 972b587..1ad7b51 100644
+index db8a648..73f5e04 100644
 --- a/Sources/SwiftTerm/Apple/AppleTerminalView.swift
 +++ b/Sources/SwiftTerm/Apple/AppleTerminalView.swift
-@@ -2669,6 +2669,9 @@ extension TerminalView {
+@@ -2718,6 +2718,9 @@ extension TerminalView {
          let directory = source.hostCurrentDirectory
          onMain { [weak self] in
              guard let self else { return }
@@ -10,10 +10,10 @@ index 972b587..1ad7b51 100644
 +            self.refreshPreviewUrl()
 +#endif
              self.terminalDelegate?.hostCurrentDirectoryUpdate(source: self, directory: directory)
-         }
-     }
+ #if os(macOS)
+             self.refreshPointer()
 diff --git a/Sources/SwiftTerm/Apple/TerminalViewDelegate.swift b/Sources/SwiftTerm/Apple/TerminalViewDelegate.swift
-index ae9c87e..ecb1431 100644
+index 0ba785b..49fe767 100644
 --- a/Sources/SwiftTerm/Apple/TerminalViewDelegate.swift
 +++ b/Sources/SwiftTerm/Apple/TerminalViewDelegate.swift
 @@ -62,7 +62,9 @@ public protocol TerminalViewDelegate: AnyObject {
@@ -48,10 +48,10 @@ index ae9c87e..ecb1431 100644
       * The default implementation calls ``requestOpenLink(source:link:params:)``.
       * On macOS, it checks the link first and gives that method the approved URL.
 diff --git a/Sources/SwiftTerm/Documentation.docc/Customization.md b/Sources/SwiftTerm/Documentation.docc/Customization.md
-index 6e1eef3..4e7e9f5 100644
+index 9a33b09..2c05625 100644
 --- a/Sources/SwiftTerm/Documentation.docc/Customization.md
 +++ b/Sources/SwiftTerm/Documentation.docc/Customization.md
-@@ -225,8 +225,9 @@ When a click/tap lands on an active link, ``TerminalView`` calls
+@@ -257,8 +257,9 @@ When a click/tap lands on an active link, ``TerminalView`` calls
    Custom URL schemes require confirmation, with Cancel as the default. Local
    files must exist and must not be executable files, scripts, applications, or
    other active content. The check resolves symbolic links and rejects remote
@@ -63,7 +63,7 @@ index 6e1eef3..4e7e9f5 100644
  - When `resolvesLinksAgainstShellDirectory` is true, a detected relative path
    resolves against the shell's directory, when the shell reports it with OSC 7.
    Without OSC 7, or when the property is false, a relative path resolves
-@@ -238,8 +239,29 @@ When a click/tap lands on an active link, ``TerminalView`` calls
+@@ -270,8 +271,29 @@ When a click/tap lands on an active link, ``TerminalView`` calls
    false by default. `LocalProcessTerminalView` sets it to true. Keep it false
    for a view that shows a remote session. A local shell can still start a
    remote session, for example with ssh; SwiftTerm cannot see that.
@@ -95,7 +95,7 @@ index 6e1eef3..4e7e9f5 100644
    opens if the view is gone or if OSC 8 links were disabled.
  - `openDefault` resolves a relative path when you call it. If you keep a request
 diff --git a/Sources/SwiftTerm/Mac/MacLocalTerminalView.swift b/Sources/SwiftTerm/Mac/MacLocalTerminalView.swift
-index 3ba7a15..0eb3bcc 100644
+index a733796..b9fd64c 100644
 --- a/Sources/SwiftTerm/Mac/MacLocalTerminalView.swift
 +++ b/Sources/SwiftTerm/Mac/MacLocalTerminalView.swift
 @@ -41,9 +41,10 @@ public protocol LocalProcessTerminalViewDelegate: AnyObject {
@@ -111,7 +111,7 @@ index 3ba7a15..0eb3bcc 100644
       */
      func hostCurrentDirectoryUpdate (source: TerminalView, directory: String?)
  
-@@ -499,6 +500,8 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate {
+@@ -538,6 +539,8 @@ open class LocalProcessTerminalView: TerminalView, TerminalViewDelegate {
       * to check it with SwiftTerm's policy and open it. The default implementation
       * checks the link and calls ``requestOpenLink(source:link:params:)`` with
       * the approved URL.
@@ -121,10 +121,10 @@ index 3ba7a15..0eb3bcc 100644
      open func requestOpenLink (source: TerminalView, request: TerminalLinkRequest)
      {
 diff --git a/Sources/SwiftTerm/Mac/MacTerminalView.swift b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-index baa8633..968f5fb 100644
+index 1fe0fac..7c349fa 100644
 --- a/Sources/SwiftTerm/Mac/MacTerminalView.swift
 +++ b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-@@ -1893,11 +1893,6 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -1931,11 +1931,6 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
      /// `.explicit` = OSC 8 only, `.implicit` = explicit + implicit fallback, `.none` = off.
      public var linkReporting: LinkReporting = .implicit
  
@@ -136,66 +136,15 @@ index baa8633..968f5fb 100644
      /// Controls link highlighting and link activation behavior.
      public var linkHighlightMode: LinkHighlightMode = .hoverWithModifier {
          didSet {
-@@ -2129,16 +2124,47 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -2453,6 +2448,7 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+             // linkForClick looks up explicit links only.
+             link = linkForClick(at: hit, hasCommandModifier: command)
          }
-     }
- 
--    // Use the click policy so the hand only appears when a link can be activated.
-+    /// Whether the cursor follows SwiftTerm's default opening policy. Hosts
-+    /// that handle link requests themselves can use the visibility rules alone.
-+    public var usesDefaultLinkPolicyForCursor = true {
-+        didSet { cursorLinkDecision = nil }
-+    }
-+    private var cursorLinkDecision: (link: String, explicit: Bool, directory: String?,
-+                                     resolvesAgainstShell: Bool, allowed: Bool)?
-+
-     func pointerCursor(at point: NSPoint, modifiers: NSEvent.ModifierFlags) -> NSCursor {
-         let cursor = pointerCursor(modifiers: modifiers)
-         guard visibleRect.contains(point),
--              point.x < getEffectiveWidth(size: bounds.size) else { return cursor }
-+              point.x < getEffectiveWidth(size: bounds.size) else {
-+            cursorLinkDecision = nil
-+            return cursor
-+        }
-         let hit = calculateMouseHit(at: point).grid
-         let command = modifiers.contains(.command)
-         updateHoverLink(at: hit, commandOverride: command)
-         guard currentMousePointerShape == nil else { return cursor }
--        return linkForClick(at: hit, hasCommandModifier: command) == nil ? cursor : .pointingHand
-+        guard let link = linkForClick(at: hit, hasCommandModifier: command) else {
-+            cursorLinkDecision = nil
-+            return cursor
-+        }
-+        return cursorAllowsLink(link.link, isExplicit: link.isExplicit) ? .pointingHand : cursor
-+    }
-+
-+    private func cursorAllowsLink(_ link: String, isExplicit: Bool) -> Bool {
-+        guard allowsLink(isExplicit: isExplicit) else { return false }
-+        guard usesDefaultLinkPolicyForCursor else { return true }
-+        let directory = withTerminal { $0.hostCurrentDirectory }
-+        if let cached = cursorLinkDecision, cached.link == link, cached.explicit == isExplicit,
-+           cached.directory == directory, cached.resolvesAgainstShell == resolvesLinksAgainstShellDirectory {
-+            return cached.allowed
-+        }
-+
-+        // Reuse the verdict while hovering; opening a link still checks it again.
-+        let target = linkTarget(link, isExplicit: isExplicit)
-+        let allowed: Bool
-+        if case .deny = target.decision { allowed = false } else { allowed = true }
-+        cursorLinkDecision = (link, isExplicit, directory, resolvesLinksAgainstShellDirectory, allowed)
-+        return allowed
-     }
- 
-     /// The cursor the rect was last built with, so that a change of the rule
-@@ -2530,6 +2556,7 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
-     }
-     
-     public override func mouseExited(with event: NSEvent) {
-+        cursorLinkDecision = nil
-         turnOffUrlPreview()
-         if linkHighlightMode == .hover || linkHighlightMode == .hoverWithModifier {
-             let oldRange = linkHighlightRange
-@@ -3996,6 +4023,7 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
++        guard currentMousePointerShape == nil else { return cursor }
+         guard let link else {
+             pointerLinkDecision = nil
+             return cursor
+@@ -4435,6 +4431,7 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
      }
      
      var urlPreview: NSTextField?
@@ -203,7 +152,7 @@ index baa8633..968f5fb 100644
      private var lastReportedLink: String?
      func previewUrl (payload: String)
      {
-@@ -4004,10 +4032,30 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -4443,10 +4440,30 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
              return
          }
          if let (target, _) = urlAndParamsFrom(payload: payload) {
@@ -237,7 +186,7 @@ index baa8633..968f5fb 100644
              } else {
                  let nup: NSTextField
                  if #available(macOS 10.12, *) {
-@@ -4027,8 +4075,16 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -4466,8 +4483,16 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
          }
      }
      
@@ -254,13 +203,11 @@ index baa8633..968f5fb 100644
          if let urlPreview = self.urlPreview {
              urlPreview.removeFromSuperview()
              self.urlPreview = nil
-@@ -4785,7 +4841,58 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
-     /// names another host, detected paths do not open, with either value.
+@@ -5305,9 +5330,55 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
      /// `LocalProcessTerminalView` sets it to true. A local shell can still
      /// start a remote session, for example with ssh; SwiftTerm cannot see that.
--    public var resolvesLinksAgainstShellDirectory = false
-+    public var resolvesLinksAgainstShellDirectory = false {
-+        didSet { removePreviewUrl() }
+     public var resolvesLinksAgainstShellDirectory = false {
++        didSet { removePreviewUrl(); refreshPointer() }
 +    }
 +
 +    /// Resolves explicit and detected paths using the host's session context (macOS only).
@@ -293,9 +240,11 @@ index baa8633..968f5fb 100644
 +    /// `requestOpenLink(source:request:)` and call `request.openDefault(_:)` later.
 +    @MainActor
 +    public var localLinkResolver: (@MainActor (String, URL?) -> URL?)? {
-+        didSet {
+         didSet {
+-            guard resolvesLinksAgainstShellDirectory != oldValue else { return }
+-            refreshPointer()
 +            removePreviewUrl()
-+            cursorLinkDecision = nil
++            pointerLinkDecision = nil
 +        }
 +    }
 +
@@ -309,12 +258,10 @@ index baa8633..968f5fb 100644
 +            if usesDefaultLinkPolicyForPreview != oldValue {
 +                removePreviewUrl()
 +            }
-+        }
-+    }
+         }
+     }
  }
- 
- extension TerminalView: @MainActor NSTextInputClient {}
-@@ -4911,6 +5018,7 @@ extension TerminalView {
+@@ -5435,6 +5506,7 @@ extension TerminalView {
      /// the scheme must not take the link.
      nonisolated static let numericURLSchemes: Set<String> = [
          "tel", "sms", "facetime", "facetime-audio", "callto", "fax",
@@ -323,30 +270,13 @@ index baa8633..968f5fb 100644
  
      /// The directory that relative paths in the terminal output resolve against.
 diff --git a/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift b/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift
-index 86c7344..0764364 100644
+index 2820b18..edef615 100644
 --- a/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift
 +++ b/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift
-@@ -166,25 +166,46 @@ extension TerminalView {
-             return
-         }
-         guard allowsLink(isExplicit: isExplicit) else { return }
-+        let target = linkTarget(link, isExplicit: isExplicit)
-+        TerminalLinkOpening.request(target, window: window, presentAlert: presentAlert) { [weak self] url in
-+            guard let self, allowsLink(isExplicit: isExplicit) else { return }
-+            approved(url)
-+        }
-+    }
-+
-+    /// The target that the view's default policy checks for a link.
-+    ///
-+    /// When `localLinkResolver` is set and OSC 7 does not name a remote host,
-+    /// only the resolver turns a path into a file. A path that it does not
-+    /// resolve is blocked, and the app or shell directory is not used.
-+    /// The resolver must strip source-location suffixes before returning a file URL.
-+    /// Use `requestOpenLink(source:request:)` to preserve the line and column.
-+    /// Call outside `withTerminal`: this takes the nonrecursive terminal lock.
-+    func linkTarget(_ link: String, isExplicit: Bool) -> UntrustedTerminalLink {
-         var pathBase = Self.linkPathBase(hostCurrentDirectory: withTerminal { $0.hostCurrentDirectory })
+@@ -197,18 +197,29 @@ extension TerminalView {
+ 
+     private func linkTarget(_ link: String, isExplicit: Bool, hostCurrentDirectory: String?) -> UntrustedTerminalLink {
+         var pathBase = Self.linkPathBase(hostCurrentDirectory: hostCurrentDirectory)
 +        let shellDirectory: URL?
 +        if case .directory(let directory) = pathBase {
 +            shellDirectory = URL(fileURLWithPath: directory, isDirectory: true)
@@ -358,20 +288,15 @@ index 86c7344..0764364 100644
          if !resolvesLinksAgainstShellDirectory, pathBase != .remote {
              pathBase = .processDirectory
          }
--        let target: UntrustedTerminalLink
 -        if let localLinkResolver,
 -           !Self.hasURLScheme(link),
--           !UntrustedTerminalLink.containsUnsafeCharacters(link) {
--            let resolved = localLinkResolver(link).flatMap { $0.isFileURL ? $0.absoluteString : nil }
--            target = UntrustedTerminalLink(resolved ?? link)
--        } else {
--            target = Self.defaultLinkTarget(link, isExplicit: isExplicit, pathBase: pathBase)
+-           !UntrustedTerminalLink.containsUnsafeCharacters(link),
+-           let resolved = localLinkResolver(link), resolved.isFileURL {
+-            return UntrustedTerminalLink(resolved.absoluteString)
 +        guard let localLinkResolver else {
 +            return Self.defaultLinkTarget(link, isExplicit: isExplicit, pathBase: pathBase)
          }
--        TerminalLinkOpening.request(target, window: window, presentAlert: presentAlert) { [weak self] url in
--            guard let self, allowsLink(isExplicit: isExplicit) else { return }
--            approved(url)
+-        return Self.defaultLinkTarget(link, isExplicit: isExplicit, pathBase: pathBase)
 +        // Use the same path classification as detected links. A path owned
 +        // by the resolver keeps its original text if it cannot be opened.
 +        guard !Self.hasURLScheme(link) else { return UntrustedTerminalLink(link) }
@@ -379,12 +304,12 @@ index 86c7344..0764364 100644
 +              pathBase != .remote, let url = localLinkResolver(link, shellDirectory),
 +              url.isFileURL, url.relativePath.hasPrefix("/") else {
 +            return UntrustedTerminalLink(link, unresolvedLocalPath: true)
-         }
++        }
 +        return UntrustedTerminalLink(url.absoluteString)
      }
  
      /// A checked URL, and how to open it, for the deprecated delegate method.
-@@ -237,9 +258,11 @@ extension TerminalLinkRequest {
+@@ -284,9 +295,11 @@ extension TerminalLinkRequest {
      /// Checks a link with SwiftTerm's policy, then opens it with its default handler.
      ///
      /// Unsafe local files are blocked, and custom URL schemes need confirmation.
@@ -474,10 +399,10 @@ index d79bbf8..4bce6c1 100644
          }
  
 diff --git a/Sources/SwiftTerm/Terminal.swift b/Sources/SwiftTerm/Terminal.swift
-index 18767ad..f645d8a 100644
+index bf91325..f5a34f5 100644
 --- a/Sources/SwiftTerm/Terminal.swift
 +++ b/Sources/SwiftTerm/Terminal.swift
-@@ -156,11 +156,12 @@ public protocol TerminalDelegate: AnyObject {
+@@ -157,11 +157,12 @@ public protocol TerminalDelegate: AnyObject {
      func cursorStyleChanged (source: Terminal, newStyle: CursorStyle)
      
      /**
@@ -494,7 +419,7 @@ index 18767ad..f645d8a 100644
       */
      func hostCurrentDirectoryUpdated (source: Terminal)
      
-@@ -8569,6 +8570,7 @@ open class Terminal {
+@@ -8588,6 +8589,7 @@ open class Terminal {
          options.rows = rows
          options.cols = cols
          let savedCursorHidden = cursorHidden
@@ -502,7 +427,7 @@ index 18767ad..f645d8a 100644
          setup (isReset: true)
          clearAllKittyImages()
          cursorHidden = savedCursorHidden
-@@ -8582,6 +8584,9 @@ open class Terminal {
+@@ -8601,6 +8603,9 @@ open class Terminal {
          // contentOffset of a buffer that no longer exists and renders blank until
          // some unrelated layout pass happens to correct it.
          tdel?.bufferActivated (source: self)
@@ -612,53 +537,6 @@ index d6c6a61..bef5643 100644
      @Test @MainActor func customSchemeConfirmationDefaultsToCancel() throws {
          let url = try #require(URL(string: "ssh://example.com"))
          let alert = TerminalLinkOpening.confirmationAlert(for: url, displayString: url.absoluteString)
-diff --git a/Tests/SwiftTermTests/MacLinkCursorPolicyTests.swift b/Tests/SwiftTermTests/MacLinkCursorPolicyTests.swift
-new file mode 100644
-index 0000000..7933ef8
---- /dev/null
-+++ b/Tests/SwiftTermTests/MacLinkCursorPolicyTests.swift
-@@ -0,0 +1,41 @@
-+#if os(macOS)
-+import AppKit
-+import Testing
-+@testable import SwiftTerm
-+
-+@MainActor
-+struct MacLinkCursorPolicyTests {
-+    @Test func blockedFileKeepsTheTextCursor() throws {
-+        let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
-+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
-+        view.feed(text: "\u{1b}]8;;\(missing.absoluteString)\u{7}x\u{1b}]8;;https://example.test\u{7}y\u{1b}]8;;\u{7}")
-+        let cell = try #require(view.cellDimension)
-+        let y = view.bounds.maxY - cell.height / 2
-+        let filePoint = NSPoint(x: cell.width / 2, y: y)
-+        let webPoint = NSPoint(x: cell.width * 1.5, y: y)
-+
-+        #expect(view.pointerCursor(at: filePoint, modifiers: .command) === NSCursor.iBeam)
-+        #expect(view.pointerCursor(at: webPoint, modifiers: .command) === NSCursor.pointingHand)
-+
-+        view.usesDefaultLinkPolicyForCursor = false
-+        #expect(view.pointerCursor(at: filePoint, modifiers: .command) === NSCursor.pointingHand)
-+    }
-+
-+    @Test func missingRelativeLinkOnlyConsultsTheResolverOncePerHover() throws {
-+        let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
-+        var resolutions = 0
-+        view.localLinkResolver = { _, _ in
-+            resolutions += 1
-+            return nil
-+        }
-+        view.feed(text: "\u{1b}]8;;./missing-notes.txt\u{7}x\u{1b}]8;;\u{7}")
-+        let cell = try #require(view.cellDimension)
-+        let point = NSPoint(x: cell.width / 2, y: view.bounds.maxY - cell.height / 2)
-+
-+        for _ in 0..<3 {
-+            #expect(view.pointerCursor(at: point, modifiers: .command) === NSCursor.iBeam)
-+        }
-+        #expect(resolutions == 1)
-+    }
-+}
-+#endif
 diff --git a/Tests/SwiftTermTests/MacUntrustedLinkTests.swift b/Tests/SwiftTermTests/MacUntrustedLinkTests.swift
 index d02e723..18dee4f 100644
 --- a/Tests/SwiftTermTests/MacUntrustedLinkTests.swift
@@ -731,7 +609,7 @@ index 9adc2a6..105c507 100644
      func keypadModeDoesNotNotify() {
          let (terminal, delegate) = TerminalTestHarness.makeTerminal(cols: 80, rows: 24, scrollback: 500)
 diff --git a/Tests/SwiftTermTests/TerminalLinkOpeningTests.swift b/Tests/SwiftTermTests/TerminalLinkOpeningTests.swift
-index 9ba9262..1e9cb9f 100644
+index 6067091..16a97f2 100644
 --- a/Tests/SwiftTermTests/TerminalLinkOpeningTests.swift
 +++ b/Tests/SwiftTermTests/TerminalLinkOpeningTests.swift
 @@ -32,6 +32,14 @@ struct TerminalLinkOpeningTests {
@@ -842,7 +720,7 @@ index 9ba9262..1e9cb9f 100644
      @Test func legacyDelegateReceivesTheCheckedURL() throws {
          let (directory, file) = try makeTemporaryFile()
          defer { try? FileManager.default.removeItem(at: directory) }
-@@ -372,6 +459,207 @@ struct TerminalLinkOpeningTests {
+@@ -389,6 +476,207 @@ struct TerminalLinkOpeningTests {
          #expect(LocalProcessTerminalView(frame: .zero).resolvesLinksAgainstShellDirectory)
      }
  
@@ -1050,7 +928,7 @@ index 9ba9262..1e9cb9f 100644
      @Test(arguments: [true, false])
      func detectedPathFromARemoteShellIsDenied(resolvesAgainstShellDirectory: Bool) async throws {
          let (directory, file) = try makeTemporaryFile()
-@@ -381,6 +669,10 @@ struct TerminalLinkOpeningTests {
+@@ -398,6 +686,10 @@ struct TerminalLinkOpeningTests {
          view.terminalDelegate = delegate
          defer { withExtendedLifetime(delegate) {} }
          view.resolvesLinksAgainstShellDirectory = resolvesAgainstShellDirectory

@@ -1,8 +1,8 @@
 diff --git a/Sources/SwiftTerm/Mac/MacTerminalView.swift b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-index 99b4c61..6024e73 100644
+index fd283f0..ee16c9e 100644
 --- a/Sources/SwiftTerm/Mac/MacTerminalView.swift
 +++ b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-@@ -4153,6 +4153,7 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -4626,6 +4626,7 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
      /// route: travel that was reported to the application never scrolls locally when Option
      /// arrives, and locally scrolled travel never becomes a report when Option lifts.
      private var scrollAccumulator = WheelDistanceAccumulator<WheelRoute>()
@@ -10,7 +10,7 @@ index 99b4c61..6024e73 100644
      private var wheelReportBudget = WheelReportBudget()
  
      /// Why this wheel event belongs to SwiftTerm. Keeping bypass and alternate-scroll decisions
-@@ -4176,141 +4177,115 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -4649,137 +4650,62 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
          ProcessInfo.processInfo.environment["SWIFTTERM_MOUSE_LOG"] == "1"
  
      public override func scrollWheel(with event: NSEvent) {
@@ -104,32 +104,12 @@ index 99b4c61..6024e73 100644
 -                      event.isDirectionInvertedFromDevice.description,
 -                      scrollAccumulator.remainder,
 -                      scrollRoute.rawValue)
-+            columns = wheelSteps(event, delta: event.scrollingDeltaX, cellSize: cell.width,
-+                                 route: route, accumulator: &horizontalScrollAccumulator)
-+        }
-+        if Self.logsMouseInput {
-+            NSLog("SwiftTerm scroll: x=%g y=%g columns=%ld rows=%ld route=%@",
-+                  event.scrollingDeltaX, event.scrollingDeltaY, columns, rows, route.rawValue)
-+        }
-+        if route == .mouse || route == .cursorKeys {
-+            // Share one budget across axes, prioritizing the dominant direction
-+            // so small diagonal jitter cannot consume the intended movement.
-+            if abs(columns) > abs(rows) {
-+                sendWheelSteps(event, steps: columns, horizontal: true, route: route)
-+                sendWheelSteps(event, steps: rows, horizontal: false, route: route)
-+            } else {
-+                sendWheelSteps(event, steps: rows, horizontal: false, route: route)
-+                sendWheelSteps(event, steps: columns, horizontal: true, route: route)
-             }
+-            }
 -            return
-+        } else if rows != 0 {
-+            if rows > 0 { scrollUp(lines: rows) } else { scrollDown(lines: -rows) }
-+            showOverlayScroller()
-         }
+-        }
 -        let scrollingUp = lines > 0
 -        let magnitude = abs(lines)
-+    }
- 
+-
 -        if scrollRoute == .mouse {
 -            let hit = calculateMouseHit(with: event)
 -            // AppKit has already applied the system scroll-direction setting to
@@ -175,6 +155,48 @@ index 99b4c61..6024e73 100644
 -            for _ in 0..<keys {
 -                if scrollingUp {
 -                    sendKeyUp()
+-                } else {
+-                    sendKeyDown()
+-                }
+-            }
+-        } else {
+-            if Self.logsMouseInput {
+-                NSLog("SwiftTerm mouse scroll: deltaY=%g scrollingDeltaY=%g precise=%@ inverted=%@ accumulated=%g lines=%ld route=scrollback direction=%@",
+-                      event.deltaY, event.scrollingDeltaY,
+-                      event.hasPreciseScrollingDeltas.description,
+-                      event.isDirectionInvertedFromDevice.description,
+-                      scrollAccumulator.remainder, lines, scrollingUp ? "up" : "down")
+-            }
+-            if scrollingUp {
+-                scrollUp(lines: magnitude)
++            columns = wheelSteps(event, delta: event.scrollingDeltaX, cellSize: cell.width,
++                                 route: route, accumulator: &horizontalScrollAccumulator)
++        }
++        if Self.logsMouseInput {
++            NSLog("SwiftTerm scroll: x=%g y=%g columns=%ld rows=%ld route=%@",
++                  event.scrollingDeltaX, event.scrollingDeltaY, columns, rows, route.rawValue)
++        }
++        if route == .mouse || route == .cursorKeys {
++            // Share one budget across axes, prioritizing the dominant direction
++            // so small diagonal jitter cannot consume the intended movement.
++            if abs(columns) > abs(rows) {
++                sendWheelSteps(event, steps: columns, horizontal: true, route: route)
++                sendWheelSteps(event, steps: rows, horizontal: false, route: route)
+             } else {
+-                scrollDown(lines: magnitude)
++                sendWheelSteps(event, steps: rows, horizontal: false, route: route)
++                sendWheelSteps(event, steps: columns, horizontal: true, route: route)
+             }
++        } else if rows != 0 {
++            if rows > 0 { scrollUp(lines: rows) } else { scrollDown(lines: -rows) }
+             showOverlayScroller()
+         }
+     }
+@@ -4834,6 +4760,56 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+         }
+     }
+ 
++
 +    private func wheelSteps(_ event: NSEvent, delta: CGFloat, cellSize: CGFloat,
 +                            route: WheelRoute,
 +                            accumulator: inout WheelDistanceAccumulator<WheelRoute>) -> Int {
@@ -201,23 +223,10 @@ index 99b4c61..6024e73 100644
 +            for _ in 0..<count {
 +                if horizontal {
 +                    if steps > 0 { sendKeyLeft() } else { sendKeyRight() }
-                 } else {
--                    sendKeyDown()
++                } else {
 +                    if steps > 0 { sendKeyUp() } else { sendKeyDown() }
-                 }
-             }
--        } else {
--            if Self.logsMouseInput {
--                NSLog("SwiftTerm mouse scroll: deltaY=%g scrollingDeltaY=%g precise=%@ inverted=%@ accumulated=%g lines=%ld route=scrollback direction=%@",
--                      event.deltaY, event.scrollingDeltaY,
--                      event.hasPreciseScrollingDeltas.description,
--                      event.isDirectionInvertedFromDevice.description,
--                      scrollAccumulator.remainder, lines, scrollingUp ? "up" : "down")
--            }
--            if scrollingUp {
--                scrollUp(lines: magnitude)
--            } else {
--                scrollDown(lines: magnitude)
++                }
++            }
 +            return
 +        }
 +        let hit = calculateMouseHit(with: event)
@@ -233,11 +242,9 @@ index 99b4c61..6024e73 100644
 +            for _ in 0..<count {
 +                terminal.sendEvent(buttonFlags: button, x: hit.grid.col, y: row,
 +                                   pixelX: hit.pixels.col, pixelY: hit.pixels.row)
-             }
--            showOverlayScroller()
-         }
-     }
--    
++            }
++        }
++    }
 +
      public override func resetCursorRects() {
          let cursor = pointerCursor(modifiers: [])

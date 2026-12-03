@@ -1,8 +1,8 @@
 diff --git a/Sources/SwiftTerm/Mac/MacTerminalView.swift b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-index c33e715..d9ca7d4 100644
+index dd50ce9..0f9c28d 100644
 --- a/Sources/SwiftTerm/Mac/MacTerminalView.swift
 +++ b/Sources/SwiftTerm/Mac/MacTerminalView.swift
-@@ -1893,6 +1893,11 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
+@@ -1931,6 +1931,11 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
      /// `.explicit` = OSC 8 only, `.implicit` = explicit + implicit fallback, `.none` = off.
      public var linkReporting: LinkReporting = .implicit
  
@@ -15,23 +15,19 @@ index c33e715..d9ca7d4 100644
      public var linkHighlightMode: LinkHighlightMode = .hoverWithModifier {
          didSet {
 diff --git a/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift b/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift
-index 30d7355..86c7344 100644
+index 91aad0a..2820b18 100644
 --- a/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift
 +++ b/Sources/SwiftTerm/Mac/TerminalLinkOpening.swift
-@@ -172,7 +172,15 @@ extension TerminalView {
+@@ -202,6 +202,12 @@ extension TerminalView {
          if !resolvesLinksAgainstShellDirectory, pathBase != .remote {
              pathBase = .processDirectory
          }
--        let target = Self.defaultLinkTarget(link, isExplicit: isExplicit, pathBase: pathBase)
-+        let target: UntrustedTerminalLink
 +        if let localLinkResolver,
 +           !Self.hasURLScheme(link),
-+           !UntrustedTerminalLink.containsUnsafeCharacters(link) {
-+            let resolved = localLinkResolver(link).flatMap { $0.isFileURL ? $0.absoluteString : nil }
-+            target = UntrustedTerminalLink(resolved ?? link)
-+        } else {
-+            target = Self.defaultLinkTarget(link, isExplicit: isExplicit, pathBase: pathBase)
++           !UntrustedTerminalLink.containsUnsafeCharacters(link),
++           let resolved = localLinkResolver(link), resolved.isFileURL {
++            return UntrustedTerminalLink(resolved.absoluteString)
 +        }
-         TerminalLinkOpening.request(target, window: window, presentAlert: presentAlert) { [weak self] url in
-             guard let self, allowsLink(isExplicit: isExplicit) else { return }
-             approved(url)
+         return Self.defaultLinkTarget(link, isExplicit: isExplicit, pathBase: pathBase)
+     }
+ 
