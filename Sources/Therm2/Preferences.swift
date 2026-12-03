@@ -160,8 +160,8 @@ final class Preferences {
     }
     var useMetalRendering: Bool {
         didSet {
-            guard useMetalRendering != oldValue else { return }
             defaults.set(useMetalRendering, forKey: "useMetalRendering")
+            guard useMetalRendering != oldValue else { return }
             onChange?(.metalRendering)
         }
     }
@@ -198,7 +198,8 @@ final class Preferences {
         useNativeFullscreen = defaults.bool(forKey: "useNativeFullscreen")
         directoryMode = DirectoryMode(rawValue: defaults.string(forKey: "directoryMode") ?? "") ?? .inherit
         emptyWindowTitle = defaults.bool(forKey: "emptyWindowTitle")
-        useMetalRendering = enableMetalAtLaunch || defaults.bool(forKey: "useMetalRendering")
+        useMetalRendering = enableMetalAtLaunch || defaults.object(forKey: "useMetalRendering") == nil
+            || defaults.bool(forKey: "useMetalRendering")
         checkForUpdatesOnStartup = defaults.object(forKey: "checkForUpdatesOnStartup") as? Bool ?? true
     }
 
@@ -225,7 +226,7 @@ final class Preferences {
         useNativeFullscreen = false
         directoryMode = .inherit
         emptyWindowTitle = false
-        useMetalRendering = false
+        useMetalRendering = true
         checkForUpdatesOnStartup = true
     }
 

@@ -6,16 +6,17 @@ import Testing
 struct PreferencesTests {
     init() { _ = NSApplication.shared }
 
-    @Test func metalLaunchOverrideAppliesOnlyToTheCurrentLaunch() throws {
+    @Test func metalDefaultsOnAndLaunchOverrideRespectsSavedChoiceOnNextLaunch() throws {
         let domain = "Therm2Tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
-        let preferences = Preferences(defaults: defaults, enableMetalAtLaunch: true)
+        let preferences = Preferences(defaults: defaults)
         #expect(preferences.useMetalRendering)
-        #expect(!Preferences(defaults: defaults).useMetalRendering)
         preferences.useMetalRendering = false
-        #expect(!preferences.useMetalRendering)
-        preferences.useMetalRendering = true
+        let overridden = Preferences(defaults: defaults, enableMetalAtLaunch: true)
+        #expect(overridden.useMetalRendering)
+        #expect(!Preferences(defaults: defaults).useMetalRendering)
+        overridden.reset()
         #expect(Preferences(defaults: defaults).useMetalRendering)
     }
 
@@ -229,10 +230,10 @@ struct PreferencesTests {
             #expect(blur.isHidden)
         }
         let metalRendering = try #require(checkboxes.first { $0.title == "Use Metal rendering" })
-        #expect(metalRendering.state == .off)
+        #expect(metalRendering.state == .on)
         metalRendering.performClick(nil)
-        #expect(preferences.useMetalRendering)
-        #expect(Preferences(defaults: defaults).useMetalRendering)
+        #expect(!preferences.useMetalRendering)
+        #expect(!Preferences(defaults: defaults).useMetalRendering)
         let updates = try #require(checkboxes.first { $0.title == "Check for updates on startup" })
         #expect(updates.state == .on)
         updates.performClick(nil)
@@ -244,8 +245,8 @@ struct PreferencesTests {
         #expect(glass.state == .off)
         #expect(blur.state == .off)
         #expect(!blur.isEnabled)
-        #expect(metalRendering.state == .off)
-        #expect(!Preferences(defaults: defaults).useMetalRendering)
+        #expect(metalRendering.state == .on)
+        #expect(Preferences(defaults: defaults).useMetalRendering)
         #expect(updates.state == .on)
         let grid = try #require(stack.arrangedSubviews.first as? NSGridView)
         let dimBackground = try #require((0..<grid.numberOfRows).compactMap {
