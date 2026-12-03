@@ -126,9 +126,8 @@ sizes, divider limits, title sanitation, and local directory handling. It also f
 AppKit wheel events through SwiftTerm and checks horizontal/vertical mouse reports,
 cursor-key fallback, fractional travel, gesture boundaries, modifiers, and scrollback.
 Mouse focus, text-field focus preservation, and accumulated pinch zoom are covered too.
-Renderer checks cover text dimming and optional default background dimming at half its
-strength, unchanged black and explicit ANSI backgrounds and selection highlights, and
-restoring colors when focus changes. Cursor-color checks feed OSC 12 and OSC 112
+Renderer checks cover whole-pane dimming for opaque windows and text dimming with optional
+default background dimming for glassy windows, as well as restoring colors when focus changes. Cursor-color checks feed OSC 12 and OSC 112
 through the parser and verify rendered colors and restoration without real-time animation.
 Preferences persistence and bundled font registration are covered. A real PTY test checks directory inheritance without
 OSC 7, matching kernel window size, and SIGWINCH delivery when a pane is split.

@@ -138,7 +138,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         dimmingControls.widthAnchor.constraint(equalToConstant: 220).isActive = true
         dimBackground.target = self
         dimBackground.action = #selector(dimBackgroundChanged)
-        dimBackground.toolTip = "Dim inactive pane backgrounds by half the text dimming amount. Text always uses the slider setting."
+        dimBackground.toolTip = "For glassy windows, dim inactive pane backgrounds by half the text dimming amount. Opaque panes are dimmed as a whole."
 
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "Background"), background],

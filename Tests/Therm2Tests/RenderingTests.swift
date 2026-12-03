@@ -67,8 +67,9 @@ struct RenderingTests {
         pane.withTerminal { terminal in #expect(terminal.cursorColor == nil) }
     }
 
-    @Test func focusDimsTextKeepsBlackBackgroundAndRestoresCachedColors() throws {
+    @Test func focusShadesPaneWithoutChangingCellColors() throws {
         let pane = TerminalPane(directory: NSTemporaryDirectory())
+        let frame = TerminalPaneFrame(pane: pane)
         pane.feed(text: "\u{1b}[31;44mA\u{1b}[38;2;200;120;80;48;2;30;60;90mB\u{1b}[0mC")
         #expect(try components(pane.nativeBackgroundColor) == [0, 0, 0, 1])
 
@@ -88,11 +89,13 @@ struct RenderingTests {
         for cell in 0..<3 {
             let original = try #require(bright[cell][.foregroundColor] as? NSColor)
             let dim = try #require(dimmed[cell][.foregroundColor] as? NSColor)
-            try expectDimmed(dim, original: original)
+            #expect(dim == original)
             #expect((dimmed[cell][.backgroundColor] as? NSColor) == (bright[cell][.backgroundColor] as? NSColor))
         }
         #expect(try components(pane.nativeBackgroundColor) == [0, 0, 0, 1])
+        #expect(frame.dimming == 0.3)
         pane.setFocused(true)
+        #expect(frame.dimming == 0)
         let restored = try attributes()
         for cell in 0..<3 {
             #expect((restored[cell][.foregroundColor] as? NSColor) == (bright[cell][.foregroundColor] as? NSColor))
@@ -116,23 +119,26 @@ struct RenderingTests {
         preferences.glassyWindow = glassy
         preferences.inactiveTextDimming = 0.3
         preferences.dimBackground = dimBackground
-        let backgroundBrightness: CGFloat = dimBackground ? 0.85 : 1
+        let backgroundBrightness: CGFloat = glassy && dimBackground ? 0.85 : 1
         let pane = TerminalPane(directory: NSTemporaryDirectory())
+        let frame = TerminalPaneFrame(pane: pane)
         let background = pane.nativeBackgroundColor
         let (_, bright) = try context(pane)
 
         pane.setFocused(false)
-        #expect(pane.foregroundBrightness == 0.7)
+        #expect(pane.foregroundBrightness == (glassy ? 0.7 : 1))
+        #expect(frame.dimming == (glassy ? 0 : 0.3))
         try expectDimmed(pane.nativeBackgroundColor, original: background, brightness: backgroundBrightness)
         #expect(pane.backgroundOpacity == (glassy ? 0.18 : 1))
         let (_, dimmed) = try context(pane)
-        #expect(dimmed.foregroundBrightness == 0.7)
+        #expect(dimmed.foregroundBrightness == (glassy ? 0.7 : 1))
         try expectDimmed(dimmed.effectiveBackgroundColor, original: bright.effectiveBackgroundColor, brightness: backgroundBrightness)
-        #expect(bright.identity != dimmed.identity)
+        #expect((bright.identity != dimmed.identity) == glassy)
         pane.setFocused(false)
         try expectDimmed(pane.nativeBackgroundColor, original: background, brightness: backgroundBrightness)
 
         pane.setFocused(true)
+        #expect(frame.dimming == 0)
         #expect(pane.nativeBackgroundColor == background)
         let (_, restored) = try context(pane)
         #expect(restored.effectiveBackgroundColor == bright.effectiveBackgroundColor)
@@ -143,6 +149,10 @@ struct RenderingTests {
     }
 
     @Test func metalPlainRowsKeepBackgroundsAndMatchShapedTextDimming() throws {
+        let preferences = Preferences.shared
+        let originalGlass = preferences.glassyWindow
+        preferences.glassyWindow = true
+        defer { preferences.glassyWindow = originalGlass }
         let pane = TerminalPane(directory: NSTemporaryDirectory())
         pane.feed(text: "\u{1b}[38;2;200;120;80;48;2;30;60;90mA")
         let (brightSnapshot, brightContext) = try self.context(pane)
@@ -163,6 +173,10 @@ struct RenderingTests {
 
     @Test(arguments: [false, true])
     func dimmingPreservesBoldWhiteAndExplicitUnderlineColors(plain: Bool) throws {
+        let preferences = Preferences.shared
+        let originalGlass = preferences.glassyWindow
+        preferences.glassyWindow = true
+        defer { preferences.glassyWindow = originalGlass }
         let pane = TerminalPane(directory: NSTemporaryDirectory())
         pane.useBrightColors = true
         pane.feed(text: "\u{1b}[1;4;37;58;5;7mA")
@@ -236,6 +250,10 @@ struct RenderingTests {
     }
 
     @Test func selectedTextDimsWithoutChangingSelectionHighlight() throws {
+        let preferences = Preferences.shared
+        let originalGlass = preferences.glassyWindow
+        preferences.glassyWindow = true
+        defer { preferences.glassyWindow = originalGlass }
         let pane = TerminalPane(directory: NSTemporaryDirectory())
         pane.feed(text: "selected")
         pane.selection.startSelection(row: 0, col: 0)

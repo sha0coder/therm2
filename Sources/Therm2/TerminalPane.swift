@@ -120,9 +120,13 @@ final class TerminalPane: LocalProcessTerminalView {
     func setFocused(_ focused: Bool) {
         let preferences = Preferences.shared
         let dimming = focused ? 0 : CGFloat(preferences.inactiveTextDimming)
-        foregroundBrightness = 1 - dimming
-        nativeBackgroundColor = preferences.backgroundColor(brightness: preferences.dimBackground ? 1 - dimming / 2 : 1)
+        let glassy = preferences.glassyWindow
+        foregroundBrightness = glassy ? 1 - dimming : 1
+        nativeBackgroundColor = preferences.backgroundColor(brightness: glassy && preferences.dimBackground ? 1 - dimming / 2 : 1)
             .withAlphaComponent(preferences.terminalBackgroundColor.alphaComponent)
+        if let frame = layoutView as? TerminalPaneFrame {
+            frame.setDimming(glassy ? 0 : dimming)
+        }
         layoutView.needsDisplay = true
     }
 
@@ -237,12 +241,17 @@ final class TerminalPane: LocalProcessTerminalView {
 /// Insets the terminal itself so drawing, hit testing, and PTY sizing share the same geometry.
 final class TerminalPaneFrame: NSView {
     let pane: TerminalPane
+    private let dimmingOverlay = PaneDimmingOverlay()
+    private(set) var dimming: CGFloat = 0
 
     init(pane: TerminalPane) {
         self.pane = pane
         super.init(frame: pane.frame)
         autoresizingMask = [.width, .height]
         addSubview(pane)
+        dimmingOverlay.frame = bounds
+        dimmingOverlay.autoresizingMask = [.width, .height]
+        addSubview(dimmingOverlay)
         updateMargin()
     }
 
@@ -256,6 +265,12 @@ final class TerminalPaneFrame: NSView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         updateMargin()
+    }
+
+    func setDimming(_ value: CGFloat) {
+        dimming = value
+        dimmingOverlay.alphaValue = value
+        dimmingOverlay.isHidden = value == 0
     }
 
     func updateMargin() {
@@ -282,3 +297,16 @@ final class TerminalPaneFrame: NSView {
     }
 }
 
+
+/// A composited shade keeps all terminal colors and the cursor in sync.
+private final class PaneDimmingOverlay: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("Use init(frame:)") }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}

@@ -29,23 +29,30 @@ final class PreferencesPreview: NSView {
     }
 
     private func drawPane(_ rect: NSRect, lines: [String], dimming: Double) {
-        preferences.backgroundColor(brightness: preferences.dimBackground ? CGFloat(1 - dimming / 2) : 1).setFill()
+        preferences.backgroundColor(brightness: preferences.glassyWindow && preferences.dimBackground ? CGFloat(1 - dimming / 2) : 1).setFill()
         rect.fill()
         NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
         let margin = preferences.borderMargin
         let textRect = rect.insetBy(dx: margin, dy: margin)
-        guard textRect.width > 0, textRect.height > 0 else { return }
+        guard textRect.width > 0, textRect.height > 0 else {
+            NSGraphicsContext.restoreGraphicsState()
+            return
+        }
         NSBezierPath(rect: textRect).addClip()
         let font = preferences.font(size: preferences.defaultFontSize)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: NSColor(white: 0.86 * (1 - dimming), alpha: 1)
+            .foregroundColor: NSColor(white: 0.86 * (preferences.glassyWindow ? 1 - dimming : 1), alpha: 1)
         ]
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
         for (index, line) in lines.enumerated() {
             (line as NSString).draw(at: NSPoint(x: textRect.minX, y: textRect.minY + CGFloat(index) * lineHeight),
                                    withAttributes: attributes)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        if !preferences.glassyWindow {
+            NSColor.black.withAlphaComponent(dimming).setFill()
+            rect.fill()
         }
     }
 }
