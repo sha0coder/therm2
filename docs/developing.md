@@ -61,13 +61,17 @@ Activatable links show a pointing hand; modifier-gated links use it while Comman
 
 Core Graphics is the default renderer. SwiftTerm's Metal renderer uses GPU
 surfaces and a glyph atlas per pane, and can use less memory during frequent
-full-screen redraws. To try it, launch with `THERM2_METAL=1`:
+full-screen redraws. Toggle **Use Metal rendering** in Preferences to switch
+renderers while sessions are running. The choice is saved for future launches.
+
+To start a new instance in Metal mode regardless of the saved preference, launch with `THERM2_METAL=1`:
 
 ```sh
 THERM2_METAL=1 build/Therm2.app/Contents/MacOS/Therm2
 ```
 
-Metal falls back to Core Graphics if initialization fails.
+The launch flag does not save a preference. Metal falls back to Core Graphics
+if initialization fails.
 
 ## Microphone
 

@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Testing
+@testable import SwiftTerm
 @testable import Therm2
 
 @Suite(.serialized) @MainActor
@@ -18,6 +19,64 @@ struct ProcessTests {
             }
             try await Task.sleep(for: .milliseconds(20))
         }
+    }
+
+    @Test(.enabled(if: MetalTerminalRenderer.shaderLibraryIsAvailable))
+    func switchingRenderersKeepsTheSamePTYsAndUpdatesHiddenTabs() async throws {
+        let preferences = Preferences.shared
+        let originalRenderer = preferences.useMetalRendering
+        let originalOnChange = preferences.onChange
+        preferences.onChange = nil
+        preferences.useMetalRendering = false
+        let controller = TerminalWindowController()
+        defer {
+            controller.window?.close()
+            preferences.onChange = nil
+            preferences.useMetalRendering = originalRenderer
+            preferences.onChange = originalOnChange
+        }
+        let window = try #require(controller.window)
+        preferences.onChange = { [weak controller] change in controller?.applyPreferences(change) }
+        let command = try #require(try LaunchCommand.parse(["-e", "/bin/sh", "-c", """
+            printf 'PTY_READY\n'
+            while IFS= read -r line; do printf 'PTY_%s\n' "$line"; done
+            """]))
+        controller.newTab(command: command)
+        let first = try #require(controller.selectedTab?.activePane)
+        controller.newTab(command: command)
+        let second = try #require(controller.selectedTab?.activePane)
+        window.orderFront(nil)
+        try await waitFor("PTY_READY", in: second)
+        let secondPID = second.process.shellPid
+
+        preferences.useMetalRendering = true
+        #expect(second.isUsingMetalRenderer)
+        if window.occlusionState.contains(.visible) {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while second.renderOwner.completedMetalRenders == 0, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(second.renderOwner.completedMetalRenders > 0)
+        }
+        #expect(first.window == nil)
+        #expect(!first.isUsingMetalRenderer)
+        controller.selectTab(at: 0)
+        #expect(first.isUsingMetalRenderer)
+        second.send(txt: "METAL\n")
+        try await waitFor("PTY_METAL", in: second)
+
+        controller.newTab(command: command)
+        let newPane = try #require(controller.selectedTab?.activePane)
+        #expect(newPane.isUsingMetalRenderer)
+
+        preferences.useMetalRendering = false
+        #expect(!first.isUsingMetalRenderer)
+        #expect(!second.isUsingMetalRenderer)
+        #expect(!newPane.isUsingMetalRenderer)
+        #expect(second.process.shellPid == secondPID)
+        second.send(txt: "CORE_GRAPHICS\n")
+        try await waitFor("PTY_CORE_GRAPHICS", in: second)
+        #expect(String(decoding: second.getBufferAsData(), as: UTF8.self).contains("PTY_METAL"))
     }
 
     @Test func launchCommandRunsInPTYWithLiteralArgumentsAndClosesItsPane() async throws {

@@ -157,16 +157,33 @@ final class TerminalPane: LocalProcessTerminalView {
     func start() {
         guard !started else { return }
         started = true
-        if ProcessInfo.processInfo.environment["THERM2_METAL"] == "1" {
-            do { try setUseMetal(true) }
-            catch { NSLog("Metal unavailable, using Core Graphics: %@", String(describing: error)) }
-        }
+        applyPreferredRenderer()
         let executable = command?.executable ?? Self.shell
         if command == nil { loginShellPath = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path }
         startProcess(executable: executable,
                      args: command?.arguments ?? [], environment: Self.environment,
                      execName: command?.name ?? "-" + URL(fileURLWithPath: executable).lastPathComponent,
                      currentDirectory: directory)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { applyPreferredRenderer() }
+    }
+
+    func applyPreferredRenderer(retryIfBusy: Bool = true) {
+        guard started, !stopped else { return }
+        let useMetal = Preferences.shared.useMetalRendering
+        // Detached tabs can release Metal immediately and defer allocating it until shown.
+        guard useMetal != isUsingMetalRenderer, !useMetal || window != nil else { return }
+        do {
+            try setUseMetal(useMetal)
+            requestRedraw()
+        } catch MetalError.rendererBusy where retryIfBusy {
+            DispatchQueue.main.async { [weak self] in self?.applyPreferredRenderer(retryIfBusy: false) }
+        } catch {
+            NSLog("Could not switch to %@: %@", useMetal ? "Metal" : "Core Graphics", String(describing: error))
+        }
     }
 
     func stop() { Self.stopAll([self]) }

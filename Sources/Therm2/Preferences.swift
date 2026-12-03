@@ -2,8 +2,11 @@ import AppKit
 
 @MainActor
 final class Preferences {
-    static let shared = Preferences()
-    enum Change { case background, glass, glassOpacity, accent, font, fontSize, margin, scrollback, dimming, notch, fullscreen, directory, title, updates }
+    static let shared = Preferences(enableMetalAtLaunch: ProcessInfo.processInfo.environment["THERM2_METAL"] == "1")
+    enum Change {
+        case background, glass, glassOpacity, accent, font, fontSize, margin, scrollback
+        case dimming, notch, fullscreen, directory, title, metalRendering, updates
+    }
     enum DirectoryMode: String { case inherit, home }
     static let maximumBorderMargin: CGFloat = 100
     static let maximumScrollbackLimit = 1_000_000
@@ -155,6 +158,13 @@ final class Preferences {
             onChange?(.title)
         }
     }
+    var useMetalRendering: Bool {
+        didSet {
+            guard useMetalRendering != oldValue else { return }
+            defaults.set(useMetalRendering, forKey: "useMetalRendering")
+            onChange?(.metalRendering)
+        }
+    }
     var checkForUpdatesOnStartup: Bool {
         didSet {
             guard checkForUpdatesOnStartup != oldValue else { return }
@@ -163,7 +173,7 @@ final class Preferences {
         }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, enableMetalAtLaunch: Bool = false) {
         self.defaults = defaults
         let storedLimit = defaults.object(forKey: "scrollbackLimit") as? Int ?? Self.defaultScrollbackLimit
         let limit = (0...Self.maximumScrollbackLimit).contains(storedLimit) ? storedLimit : Self.defaultScrollbackLimit
@@ -188,6 +198,7 @@ final class Preferences {
         useNativeFullscreen = defaults.bool(forKey: "useNativeFullscreen")
         directoryMode = DirectoryMode(rawValue: defaults.string(forKey: "directoryMode") ?? "") ?? .inherit
         emptyWindowTitle = defaults.bool(forKey: "emptyWindowTitle")
+        useMetalRendering = enableMetalAtLaunch || defaults.bool(forKey: "useMetalRendering")
         checkForUpdatesOnStartup = defaults.object(forKey: "checkForUpdatesOnStartup") as? Bool ?? true
     }
 
@@ -214,6 +225,7 @@ final class Preferences {
         useNativeFullscreen = false
         directoryMode = .inherit
         emptyWindowTitle = false
+        useMetalRendering = false
         checkForUpdatesOnStartup = true
     }
 
