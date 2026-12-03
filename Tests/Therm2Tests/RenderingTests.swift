@@ -30,6 +30,38 @@ struct RenderingTests {
         #expect(dim[3] == original[3])
     }
 
+    @Test func glassMarginTintsEachEdgeOnceAndLeavesThePaneAreaClear() throws {
+        let preferences = Preferences.shared
+        let originalGlass = preferences.glassyWindow
+        let originalOpacity = preferences.glassOpacity
+        let originalMargin = preferences.borderMargin
+        defer {
+            preferences.glassyWindow = originalGlass
+            preferences.glassOpacity = originalOpacity
+            preferences.borderMargin = originalMargin
+        }
+        preferences.glassyWindow = true
+        preferences.glassOpacity = 0.25
+        preferences.borderMargin = 8
+        let pane = TerminalPane(directory: NSTemporaryDirectory())
+        let frame = TerminalPaneFrame(pane: pane)
+        frame.frame.size = NSSize(width: 80, height: 60)
+        // Isolate the margin layer from the terminal's own tint.
+        pane.isHidden = true
+        let layer = try #require(frame.layer)
+        let context = try #require(CGContext(data: nil, width: 80, height: 60, bitsPerComponent: 8,
+                                             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        layer.render(in: context)
+        let bitmap = NSBitmapImageRep(cgImage: try #require(context.makeImage()))
+        for (x, y) in [(2, 2), (40, 2), (40, 57), (2, 30), (77, 30)] {
+            let pixel = try #require(bitmap.colorAt(x: x, y: y))
+            #expect(abs(pixel.alphaComponent - 0.25) < 0.01)
+        }
+        let center = try #require(bitmap.colorAt(x: 40, y: 30))
+        #expect(center.alphaComponent == 0)
+    }
+
     // OSC-only updates must reach the rendered caret while the prompt is idle,
     // and resetting them must restore the default without changing caret text.
     @Test func cursorColorCommandsUpdateRenderingAndRestoreDefault() async throws {

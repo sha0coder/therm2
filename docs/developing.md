@@ -45,8 +45,10 @@ unexpected. A direct `swift build` requires a prepared checkout.
 Unlimited scrollback grows the history buffer on demand instead of preallocating
 a large fixed limit. Limited mode keeps 0–1,000,000 lines above the visible screen;
 the default is 1,000. Changes apply to existing panes, and reducing the limit
-discards the oldest excess lines. Clearing unlimited history releases the discarded rows and their storage.
-[Patch](../patches/swiftterm-unlimited-scrollback.patch)
+discards the oldest excess lines. Clearing history releases the discarded rows
+in both modes. Unlimited mode also shrinks its ring of row slots.
+[Unlimited history patch](../patches/swiftterm-unlimited-scrollback.patch),
+[row release patch](../patches/swiftterm-release-trimmed-history.patch)
 
 Local links, including OSC 8 targets, resolve against the pane's current shell directory,
 independently of the new-session directory preference. Existing absolute paths take
@@ -57,8 +59,9 @@ Activatable links show a pointing hand; modifier-gated links use it while Comman
 
 ## Metal renderer
 
-Core Graphics is the default renderer to avoid a GPU surface and glyph atlas per pane.
-To try SwiftTerm's Metal renderer, launch with `THERM2_METAL=1`:
+Core Graphics is the default renderer. SwiftTerm's Metal renderer uses GPU
+surfaces and a glyph atlas per pane, and can use less memory during frequent
+full-screen redraws. To try it, launch with `THERM2_METAL=1`:
 
 ```sh
 THERM2_METAL=1 build/Therm2.app/Contents/MacOS/Therm2

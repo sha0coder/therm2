@@ -126,8 +126,8 @@ final class TerminalPane: LocalProcessTerminalView {
             .withAlphaComponent(preferences.terminalBackgroundColor.alphaComponent)
         if let frame = layoutView as? TerminalPaneFrame {
             frame.setDimming(glassy ? 0 : dimming)
+            frame.updateMarginColor()
         }
-        layoutView.needsDisplay = true
     }
 
     func setFontSize(_ size: CGFloat) {
@@ -241,6 +241,7 @@ final class TerminalPane: LocalProcessTerminalView {
 /// Insets the terminal itself so drawing, hit testing, and PTY sizing share the same geometry.
 final class TerminalPaneFrame: NSView {
     let pane: TerminalPane
+    private let marginLayers = [CALayer(), CALayer(), CALayer(), CALayer()]
     private let dimmingOverlay = PaneDimmingOverlay()
     private(set) var dimming: CGFloat = 0
 
@@ -248,6 +249,8 @@ final class TerminalPaneFrame: NSView {
         self.pane = pane
         super.init(frame: pane.frame)
         autoresizingMask = [.width, .height]
+        wantsLayer = true
+        for marginLayer in marginLayers { layer?.addSublayer(marginLayer) }
         addSubview(pane)
         dimmingOverlay.frame = bounds
         dimmingOverlay.autoresizingMask = [.width, .height]
@@ -279,16 +282,30 @@ final class TerminalPaneFrame: NSView {
         let vertical = min(margin, max(0, (bounds.height - 1) / 2))
         let rect = bounds.insetBy(dx: horizontal, dy: vertical)
         if pane.frame != rect { pane.frame = rect }
-        needsDisplay = true
+        // Solid strips avoid a pane-sized drawing surface for the margin.
+        // They stop at the pane edge so glass tint is applied once.
+        let strips = [
+            NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: vertical),
+            NSRect(x: bounds.minX, y: rect.maxY, width: bounds.width, height: vertical),
+            NSRect(x: bounds.minX, y: rect.minY, width: horizontal, height: rect.height),
+            NSRect(x: rect.maxX, y: rect.minY, width: horizontal, height: rect.height)
+        ]
+        let color = pane.nativeBackgroundColor.cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (layer, strip) in zip(marginLayers, strips) {
+            layer.frame = strip
+            layer.backgroundColor = color
+        }
+        CATransaction.commit()
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        pane.nativeBackgroundColor.setFill()
-        // Paint only the margin: tinting beneath the terminal would apply its alpha twice.
-        let margin = NSBezierPath(rect: bounds)
-        margin.appendRect(pane.frame)
-        margin.windingRule = .evenOdd
-        margin.fill()
+    func updateMarginColor() {
+        let color = pane.nativeBackgroundColor.cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for layer in marginLayers { layer.backgroundColor = color }
+        CATransaction.commit()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
