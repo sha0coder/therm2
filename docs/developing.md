@@ -20,7 +20,6 @@ the macOS 26 SDK or newer: the `#available` checks only guard at run time, so
 
 Use `make debug` for a debug app bundle, then attach Xcode or LLDB to the running app.
 The first build downloads dependencies; `Package.resolved` pins the resolution.
-Distribution builds need your own Developer ID signature and notarization.
 
 ## Dependency patches
 
@@ -93,12 +92,35 @@ make dmg             # build/Therm2-0.2.0-universal.dmg and .dmg.sha256
 ```
 
 Setting the current version again leaves the build number unchanged. Commit the
-version change, then push a matching numeric tag (for example, `0.2.0`) to publish a
-versioned GitHub Release. Release tags must start with a digit and match
-`./version.sh` exactly, without a `v` prefix. CI rejects mismatched release tags.
-Every branch push, pull request, and manual CI run tests the app and runs `make dmg`,
-keeping the DMG and checksum as Actions artifacts for 30 days. Successful `main`
-builds update the continuous prerelease. Publishing uses the built-in `GITHUB_TOKEN`.
+version change with the signing workflow in place, then push a tag matching the
+numeric version printed by `./version.sh` exactly. CI tests the app and builds a
+universal bundle, signs the app and DMG with Developer ID, then notarizes and
+staples the DMG before generating its checksum. Publication requires all of
+these steps to succeed.
+
+Branch and pull request builds use `make dmg` to produce an ad-hoc-signed app
+in a DMG. Successful `main` builds update the continuous prerelease. CI keeps
+DMGs and checksums as Actions artifacts for 30 days. Publishing uses the built-in
+`GITHUB_TOKEN`.
+
+### Configure release signing
+
+In the Therm2 repository, go to **Settings → Environments → release** and
+restrict deployments to tags matching `[0-9]*`. Add these environment secrets.
+The names and formats are the same as in Parla and iaito.
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_DEVELOPER_CERTIFICATE_P12_BASE64` | Base64-encoded Developer ID Application certificate and private key exported together as a `.p12` |
+| `APPLE_DEVELOPER_CERTIFICATE_PASSWORD` | Password set when exporting the `.p12` |
+| `APPLE_DEVELOPER_ID` | Apple Account email for notarization |
+| `APPLE_TEAM_ID` | Apple Developer Team ID for the certificate and notary account |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for that Apple Account |
+
+You can reuse the existing Developer ID Application export for the same team.
+On macOS, `base64 -i /path/to/DeveloperID.p12 | pbcopy` copies the value for the
+first secret. If necessary, generate an app-specific password in your Apple Account.
+[Apple's app-specific password instructions](https://support.apple.com/en-us/102654)
 
 ## Icon artwork
 
