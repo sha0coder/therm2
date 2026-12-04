@@ -47,6 +47,18 @@ login shell. Launching without `-e` keeps the usual behavior.
 You can also use `open -na Therm2 --args -e top` to launch a separate instance;
 invoke the executable directly when the caller's directory and environment matter.
 
+## Open a folder
+
+Open a folder with the app to get a new window there, in the instance that is already
+running:
+
+```sh
+open -a Therm2 ~/projects
+```
+
+This suits global hotkey tools: unlike `open -na`, it does not start another instance
+with its own Dock icon. A file opens its containing folder.
+
 ## Design
 
 - One SwiftTerm view and PTY per pane; the `NSSplitView` tree *is* the layout
