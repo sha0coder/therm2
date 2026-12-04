@@ -53,6 +53,16 @@ struct PreferencesTests {
         preferences.ignoreNotch = true
         preferences.useNativeFullscreen = true
         preferences.directoryMode = .home
+        #expect(preferences.startCommand == nil)
+        #expect(preferences.session == StartCommand(executable: StartCommand.loginShell, arguments: []))
+        preferences.startCommand = "  /bin/bash --norc \n"
+        #expect(preferences.startCommand == "/bin/bash --norc")
+        // Commands that cannot run keep the previous choice.
+        preferences.startCommand = "/nonexistent/shell"
+        preferences.startCommand = "/bin"
+        preferences.startCommand = "bash 'unbalanced"
+        #expect(preferences.startCommand == "/bin/bash --norc")
+        #expect(preferences.session == StartCommand(executable: "/bin/bash", arguments: ["--norc"]))
         preferences.emptyWindowTitle = true
         preferences.checkForUpdatesOnStartup = false
         let loaded = Preferences(defaults: defaults)
@@ -74,6 +84,11 @@ struct PreferencesTests {
         #expect(loaded.ignoreNotch)
         #expect(loaded.useNativeFullscreen)
         #expect(loaded.directoryMode == .home)
+        #expect(loaded.startCommand == "/bin/bash --norc")
+        loaded.startCommand = ""
+        #expect(loaded.startCommand == nil)
+        #expect(Preferences(defaults: defaults).startCommand == nil)
+        loaded.startCommand = "/bin/bash"
         #expect(loaded.emptyWindowTitle)
         #expect(!loaded.checkForUpdatesOnStartup)
         loaded.reset()
@@ -91,6 +106,13 @@ struct PreferencesTests {
         #expect(!reset.ignoreNotch)
         #expect(!reset.useNativeFullscreen)
         #expect(reset.directoryMode == .inherit)
+        #expect(reset.startCommand == nil)
+        // A stored command that has since been removed falls back without losing the setting.
+        defaults.set("/nonexistent/shell -l", forKey: "startCommand")
+        let stale = Preferences(defaults: defaults)
+        #expect(stale.startCommand == "/nonexistent/shell -l")
+        #expect(stale.session.executable == StartCommand.loginShell)
+        defaults.removeObject(forKey: "startCommand")
         #expect(!reset.emptyWindowTitle)
         #expect(reset.checkForUpdatesOnStartup)
         #expect(reset.backgroundColor.redComponent == 0)
@@ -212,6 +234,38 @@ struct PreferencesTests {
         nativeFullscreen.performClick(nil)
         #expect(preferences.useNativeFullscreen)
         #expect(Preferences(defaults: defaults).useNativeFullscreen)
+        let controls = try #require(stack.arrangedSubviews.first as? NSGridView)
+        let shell = try #require((0..<controls.numberOfRows).compactMap {
+            controls.cell(atColumnIndex: 1, rowIndex: $0).contentView as? NSTextField
+        }.first { $0.accessibilityLabel() == "Shell or command" })
+        #expect(shell.stringValue.isEmpty)
+        #expect(shell.placeholderString?.hasPrefix(StartCommand.loginShell) == true)
+        shell.stringValue = "/bin/bash -l"
+        _ = shell.sendAction(shell.action, to: shell.target)
+        #expect(preferences.startCommand == "/bin/bash -l")
+        #expect(Preferences(defaults: defaults).startCommand == "/bin/bash -l")
+        // A command that cannot run is not saved, and stays in the field marked in red.
+        shell.stringValue = "/nonexistent/shell"
+        _ = shell.sendAction(shell.action, to: shell.target)
+        #expect(preferences.startCommand == "/bin/bash -l")
+        #expect(shell.stringValue == "/nonexistent/shell")
+        #expect(shell.textColor == .systemRed)
+        controller.refresh()
+        #expect(shell.stringValue == "/bin/bash -l")
+        #expect(shell.textColor == .labelColor)
+        shell.stringValue = ""
+        _ = shell.sendAction(shell.action, to: shell.target)
+        #expect(preferences.startCommand == nil)
+        // Closing the window keeps text that was typed without pressing Return.
+        let panel = try #require(controller.window)
+        #expect(panel.makeFirstResponder(shell))
+        let editor = try #require(shell.currentEditor())
+        editor.string = "/bin/bash --norc"
+        shell.textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: panel))
+        #expect(preferences.startCommand == "/bin/bash --norc")
+        #expect(Preferences(defaults: defaults).startCommand == "/bin/bash --norc")
+        preferences.startCommand = nil
         let glass = try #require(checkboxes.first { $0.title == "Glassy window" })
         let blur = try #require(checkboxes.first { $0.title == "Always blur glass" })
         #expect(glass.state == .off)

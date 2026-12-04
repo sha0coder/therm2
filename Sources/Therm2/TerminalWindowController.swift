@@ -392,7 +392,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         case .notch: layoutContent()
         case .fullscreen: updateFullscreenBehavior()
         case .title: updateWindowTitle()
-        case .directory, .updates: break
+        case .directory, .shell, .updates: break
         }
     }
 

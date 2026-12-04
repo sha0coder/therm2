@@ -12,6 +12,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
     private let scrollbackMode = NSPopUpButton()
     private let scrollbackLimit = NSTextField(string: "1000")
     private let directory = NSPopUpButton()
+    private let shell = NSTextField(string: "")
     private let dimming = NSSlider(value: 45, minValue: 0, maxValue: 75, target: nil, action: nil)
     private let dimmingValue = NSTextField(labelWithString: "30%")
     private let dimBackground = ClickableButton(checkboxWithTitle: "Dim background", target: nil, action: nil)
@@ -128,6 +129,13 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         directory.target = self
         directory.action = #selector(directoryChanged)
         directory.setAccessibilityLabel("New tabs and splits start in")
+        shell.placeholderString = "\(StartCommand.loginShell) (login shell)"
+        shell.delegate = self
+        shell.target = self
+        shell.action = #selector(shellChanged)
+        shell.setAccessibilityLabel("Shell or command")
+        shell.toolTip = "Shell or command line started in new tabs, splits, and windows, such as /opt/homebrew/bin/fish or tmux new -A -s main. A shell without arguments starts as a login shell. Leave empty to use your account's login shell."
+        shell.widthAnchor.constraint(equalToConstant: 220).isActive = true
         dimming.target = self
         dimming.action = #selector(dimmingChanged)
         dimming.isContinuous = true
@@ -150,7 +158,8 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
             [NSTextField(labelWithString: "Scrollback history"), historyControls],
             [NSTextField(labelWithString: "Inactive pane dimming"), dimmingControls],
             [NSGridCell.emptyContentView, dimBackground],
-            [NSTextField(labelWithString: "New tabs and splits"), directory]
+            [NSTextField(labelWithString: "New tabs and splits"), directory],
+            [NSTextField(labelWithString: "Shell or command"), shell]
         ])
         grid.rowSpacing = 12
         grid.columnSpacing = 14
@@ -231,6 +240,8 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
     required init?(coder: NSCoder) { fatalError("Use init(preferences:)") }
 
     func windowWillClose(_ notification: Notification) {
+        // Text typed but not confirmed with Return would otherwise be lost with the window.
+        window?.makeFirstResponder(nil)
         if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.close() }
     }
 
@@ -247,6 +258,8 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         scrollbackLimit.integerValue = preferences.scrollbackLimit
         scrollbackLimit.isEnabled = !preferences.unlimitedScrollback
         directory.selectItem(at: preferences.directoryMode == .inherit ? 0 : 1)
+        shell.stringValue = preferences.startCommand ?? ""
+        shell.textColor = .labelColor
         dimming.doubleValue = dimming.maxValue - preferences.inactiveTextDimming * 100
         dimmingValue.stringValue = "\(Int((preferences.inactiveTextDimming * 100).rounded()))%"
         dimBackground.state = preferences.dimBackground ? .on : .off
@@ -295,6 +308,7 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         if notification.object as? NSTextField === fontSize { fontSizeChanged() }
         if notification.object as? NSTextField === borderMargin { borderMarginChanged() }
         if notification.object as? NSTextField === scrollbackLimit { scrollbackLimitChanged() }
+        if notification.object as? NSTextField === shell { shellChanged() }
     }
     @objc private func scrollbackModeChanged() {
         preferences.unlimitedScrollback = scrollbackMode.indexOfSelectedItem == 1
@@ -313,6 +327,20 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         refresh()
     }
     @objc private func directoryChanged() { preferences.directoryMode = directory.indexOfSelectedItem == 0 ? .inherit : .home }
+    @objc private func shellChanged() {
+        let typed = shell.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        preferences.startCommand = typed
+        // A command that cannot run is not saved; leave it in the field, in red, to be corrected.
+        guard typed.isEmpty || preferences.startCommand == typed else {
+            shell.textColor = .systemRed
+            if window?.isVisible == true { NSSound.beep() }
+            return
+        }
+        refresh()
+    }
+    func controlTextDidChange(_ notification: Notification) {
+        if notification.object as? NSTextField === shell { shell.textColor = .labelColor }
+    }
     @objc private func dimmingChanged() {
         preferences.inactiveTextDimming = (dimming.maxValue - dimming.doubleValue).rounded() / 100
         dimmingValue.stringValue = "\(Int((preferences.inactiveTextDimming * 100).rounded()))%"
