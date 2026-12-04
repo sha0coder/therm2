@@ -111,8 +111,9 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { fatalError("Use init()") }
 
-    func newTab(command: LaunchCommand? = nil) {
-        let directory = command?.directory ?? selectedTab?.activePane.newSessionDirectory ?? NSHomeDirectory()
+    func newTab(command: LaunchCommand? = nil, directory: String? = nil) {
+        let directory = command?.directory ?? directory
+            ?? selectedTab?.activePane.newSessionDirectory ?? NSHomeDirectory()
         let tab = TerminalTab(directory: directory, command: command)
         tab.controller = self
         tabs.append(tab)

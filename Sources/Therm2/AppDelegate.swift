@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var windows: [ObjectIdentifier: TerminalWindowController] = [:]
     private var preferencesWindow: PreferencesWindowController?
     private var presentationUpdatePending = false
+    private var launched = false
+    private var directoriesOpenedAtLaunch: [String] = []
     private var current: TerminalWindowController? {
         (NSApp.keyWindow?.windowController as? TerminalWindowController)
             ?? (NSApp.mainWindow?.windowController as? TerminalWindowController)
@@ -26,9 +28,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             preferencesWindow?.refresh()
         }
         buildMenu()
-        openWindow(command: command)
+        launched = true
+        if command != nil || directoriesOpenedAtLaunch.isEmpty {
+            openWindow(command: command)
+        } else {
+            directoriesOpenedAtLaunch.forEach { openWindow(directory: $0) }
+        }
+        directoriesOpenedAtLaunch = []
         NSApp.activate(ignoringOtherApps: true)
         UpdateChecker.checkOnStartup()
+    }
+
+    /// `open -a Therm2 folder` and folders dropped on the Dock icon open a window there,
+    /// in the running instance. A file opens its containing folder.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let directories = Self.directories(for: urls)
+        // AppKit delivers launch documents before the app finishes launching.
+        guard launched else { directoriesOpenedAtLaunch += directories; return }
+        guard !directories.isEmpty else { return }
+        directories.forEach { openWindow(directory: $0) }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    static func directories(for urls: [URL]) -> [String] {
+        urls.compactMap { url in
+            guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return WorkingDirectory.valid(url.path) ? url.path : url.deletingLastPathComponent().path
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -94,13 +120,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func openWindow(command: LaunchCommand? = nil) {
+    private func openWindow(command: LaunchCommand? = nil, directory: String? = nil) {
         let controller = TerminalWindowController()
         let id = ObjectIdentifier(controller)
         windows[id] = controller
         controller.onClose = { [weak self] in self?.windows.removeValue(forKey: id) }
         controller.showWindow(nil)
-        controller.newTab(command: command)
+        controller.newTab(command: command, directory: directory)
     }
 
     @objc private func newTab(_ sender: Any?) {
