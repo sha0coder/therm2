@@ -239,6 +239,79 @@ struct ProcessTests {
         #expect(TerminalProcess(pid: jobPID) == nil)
     }
 
+    @Test func newSessionsRunTheConfiguredCommandWithItsArguments() async throws {
+        let preferences = Preferences.shared
+        let original = preferences.startCommand
+        defer { preferences.startCommand = original ?? "" }
+        // Not a login shell once it has arguments, and a non-shell does not become $SHELL.
+        preferences.startCommand = "/bin/sh -c 'printf \"ARGS:<%s|%s> ZERO:<%s>\\n\" \"$1\" \"$2\" \"$0\"; read -r line' zero 'two words' three"
+        let pane = TerminalPane(directory: NSHomeDirectory())
+        pane.start()
+        defer { pane.stop() }
+        try await waitFor("ARGS:<two words|three> ZERO:<zero>", in: pane)
+    }
+
+    @Test func newSessionsRunTheConfiguredShellAsALoginShell() async throws {
+        let preferences = Preferences.shared
+        let original = preferences.startCommand
+        defer { preferences.startCommand = original ?? "" }
+        preferences.startCommand = "/bin/bash"
+        let pane = TerminalPane(directory: NSHomeDirectory())
+        pane.start()
+        defer { pane.stop() }
+        pane.send(txt: "printf 'SHELL:<%s> ZERO:<%s>\\n' \"$SHELL\" \"$0\"\n")
+        try await waitFor("SHELL:</bin/bash> ZERO:<-bash>", in: pane)
+        // An idle configured shell is still the session's shell, not a running program.
+        #expect(!pane.hasRunningPrograms)
+    }
+
+    @Test func aConfiguredProgramRequiresConfirmationLikeALaunchCommand() async throws {
+        let preferences = Preferences.shared
+        let original = preferences.startCommand
+        defer { preferences.startCommand = original ?? "" }
+        preferences.startCommand = "/bin/sleep 30"
+        let pane = TerminalPane(directory: NSHomeDirectory())
+        pane.start()
+        defer { pane.stop() }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while TerminalProcess(pid: pane.process.shellPid)?.hasExecuted != true, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        // It has no children and never changes executable, yet closing it interrupts work.
+        #expect(pane.hasRunningPrograms)
+        // The distinction belongs to the pane: changing the preference later does not hide it.
+        preferences.startCommand = "/bin/bash"
+        #expect(pane.hasRunningPrograms)
+    }
+
+    @Test func aConfiguredScriptFindsItsInterpreterInTheExtraSearchDirectory() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Therm2Tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let id = UUID().uuidString.prefix(8)
+        let interpreter = "therm2-interp-\(id)", script = "therm2-script-\(id)"
+        // The interpreter lives only in the extra directory, like node under /opt/homebrew/bin.
+        let files = [interpreter: "#!/bin/sh\nprintf 'INTERPRETER_OK\\n'\nread -r line\n",
+                     script: "#!/usr/bin/env \(interpreter)\n"]
+        for (name, contents) in files {
+            let url = directory.appendingPathComponent(name)
+            try Data(contents.utf8).write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        let extra = StartCommand.extraPath
+        defer { StartCommand.extraPath = extra }
+        StartCommand.extraPath = directory.path
+        let preferences = Preferences.shared
+        let original = preferences.startCommand
+        defer { preferences.startCommand = original ?? "" }
+        preferences.startCommand = String(script)
+        #expect(preferences.session.executable == directory.appendingPathComponent(script).path)
+        let pane = TerminalPane(directory: NSHomeDirectory())
+        pane.start()
+        defer { pane.stop() }
+        try await waitFor("INTERPRETER_OK", in: pane)
+    }
+
     @Test func aProgramThatReplacesTheLoginShellRequiresConfirmation() async throws {
         let pane = TerminalPane(directory: NSHomeDirectory())
         pane.start()

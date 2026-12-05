@@ -5,7 +5,7 @@ final class Preferences {
     static let shared = Preferences(enableMetalAtLaunch: ProcessInfo.processInfo.environment["THERM2_METAL"] == "1")
     enum Change {
         case background, glass, glassOpacity, accent, font, fontSize, margin, scrollback
-        case dimming, notch, fullscreen, directory, title, metalRendering, updates
+        case dimming, notch, fullscreen, directory, shell, title, metalRendering, updates
     }
     enum DirectoryMode: String { case inherit, home }
     static let maximumBorderMargin: CGFloat = 100
@@ -151,6 +151,23 @@ final class Preferences {
             onChange?(.directory)
         }
     }
+    /// Command line for new sessions: a shell or any program with arguments.
+    /// Nil uses the login shell from the user database.
+    var startCommand: String? {
+        didSet {
+            if let line = startCommand?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                // Empty restores the login shell; anything that cannot run keeps the old choice.
+                startCommand = line.isEmpty ? nil : (StartCommand(line) == nil ? oldValue : line)
+            }
+            guard startCommand != oldValue else { return }
+            defaults.set(startCommand, forKey: "startCommand")
+            onChange?(.shell)
+        }
+    }
+    /// What to start now: the chosen command while it still resolves, otherwise the login shell.
+    var session: StartCommand {
+        startCommand.flatMap { StartCommand($0) } ?? StartCommand(executable: StartCommand.loginShell, arguments: [])
+    }
     var emptyWindowTitle: Bool {
         didSet {
             guard emptyWindowTitle != oldValue else { return }
@@ -197,6 +214,7 @@ final class Preferences {
         ignoreNotch = defaults.bool(forKey: "ignoreNotch")
         useNativeFullscreen = defaults.bool(forKey: "useNativeFullscreen")
         directoryMode = DirectoryMode(rawValue: defaults.string(forKey: "directoryMode") ?? "") ?? .inherit
+        startCommand = defaults.string(forKey: "startCommand").flatMap { $0.isEmpty ? nil : $0 }
         emptyWindowTitle = defaults.bool(forKey: "emptyWindowTitle")
         useMetalRendering = enableMetalAtLaunch || defaults.object(forKey: "useMetalRendering") == nil
             || defaults.bool(forKey: "useMetalRendering")
@@ -225,6 +243,7 @@ final class Preferences {
         ignoreNotch = false
         useNativeFullscreen = false
         directoryMode = .inherit
+        startCommand = nil
         emptyWindowTitle = false
         useMetalRendering = true
         checkForUpdatesOnStartup = true

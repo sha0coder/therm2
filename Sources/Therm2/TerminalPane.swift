@@ -13,6 +13,10 @@ final class TerminalPane: LocalProcessTerminalView {
     private(set) var started = false
     private let command: LaunchCommand?
     private var loginShellPath: String?
+    /// The session started as a program, not a shell, so closing it always interrupts work.
+    private var runsProgram: Bool { command != nil || session?.isShell == false }
+    /// The configured shell or command this pane started with, for its whole lifetime.
+    private var session: StartCommand?
     private var pinchFontSize: CGFloat?
     private var stopped = false
     var layoutView: NSView { superview as? TerminalPaneFrame ?? self }
@@ -34,7 +38,7 @@ final class TerminalPane: LocalProcessTerminalView {
 
     var hasRunningPrograms: Bool {
         guard let child = sessionProcess else { return false }
-        if command != nil || !child.children.isEmpty { return true }
+        if runsProgram || !child.children.isEmpty { return true }
         // A shell can exec a program that takes over the original PTY PID.
         guard child.hasExecuted, let path = child.executablePath, let loginShellPath else { return false }
         return URL(fileURLWithPath: path).resolvingSymlinksInPath().path != loginShellPath
@@ -158,11 +162,16 @@ final class TerminalPane: LocalProcessTerminalView {
         guard !started else { return }
         started = true
         applyPreferredRenderer()
-        let executable = command?.executable ?? Self.shell
-        if command == nil { loginShellPath = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path }
+        let session = Preferences.shared.session
+        let executable = command?.executable ?? session.executable
+        if command == nil {
+            self.session = session
+            if session.isShell { loginShellPath = URL(fileURLWithPath: executable).resolvingSymlinksInPath().path }
+        }
+        let name = URL(fileURLWithPath: executable).lastPathComponent
         startProcess(executable: executable,
-                     args: command?.arguments ?? [], environment: Self.environment,
-                     execName: command?.name ?? "-" + URL(fileURLWithPath: executable).lastPathComponent,
+                     args: command?.arguments ?? session.arguments, environment: Self.environment(for: session),
+                     execName: command?.name ?? (session.isLoginShell ? "-" + name : name),
                      currentDirectory: directory)
     }
 
@@ -204,23 +213,16 @@ final class TerminalPane: LocalProcessTerminalView {
         TerminalProcess.terminateAll(processes)
     }
 
-    private static var shell: String {
-        if let entry = getpwuid(getuid()), let value = entry.pointee.pw_shell {
-            let path = String(cString: value)
-            if !path.isEmpty, FileManager.default.isExecutableFile(atPath: path) { return path }
-        }
-        return "/bin/zsh"
-    }
-
-    private static var environment: [String] {
+    private static func environment(for session: StartCommand) -> [String] {
         var values = ProcessInfo.processInfo.environment
         values["TERM"] = "xterm-256color"
         values["COLORTERM"] = "truecolor"
         values["TERM_PROGRAM"] = "Therm2"
         values["TERM_PROGRAM_VERSION"] = Therm2.version
-        values["SHELL"] = shell
+        values["SHELL"] = session.shellEnvironment
         values["HOME"] = NSHomeDirectory()
-        if values["PATH"] == nil { values["PATH"] = LaunchCommand.defaultPath }
+        // The same PATH that resolved the configured command, so its interpreter resolves too.
+        values["PATH"] = StartCommand.searchPath
         if values["LANG"] == nil { values["LANG"] = "en_US.UTF-8" }
         // Parent terminal identity must not leak into the new PTY.
         for key in ["TERM_SESSION_ID", "ITERM_SESSION_ID", "WINDOWID", "TMUX", "STY"] {
@@ -251,7 +253,7 @@ final class TerminalPane: LocalProcessTerminalView {
 
     func showLaunchError(_ error: LocalProcessError) {
         updateTitle("Launch failed")
-        feed(text: "\r\nCould not start \(command?.name ?? Self.shell): \(error)\r\nPress ⌘W to close this pane.\r\n")
+        feed(text: "\r\nCould not start \(command?.name ?? session?.executable ?? "the shell"): \(error)\r\nPress ⌘W to close this pane.\r\n")
     }
 }
 

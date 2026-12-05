@@ -4,7 +4,7 @@
 
 A small, native macOS terminal. No web view, no telemetry, no clutter.
 
-**[Download the latest release →](https://github.com/trufae/therm2/releases)** — DMGs for Intel and Apple Silicon, macOS 13+. The [continuous prerelease](https://github.com/trufae/therm2/releases/tag/continuous) tracks `main`. Ad-hoc signed, not notarized.
+**[Download the latest release →](https://github.com/trufae/therm2/releases)** — DMGs for Intel and Apple Silicon, macOS 13+. The [continuous prerelease](https://github.com/trufae/therm2/releases/tag/continuous) tracks `main` and uses ad-hoc signing.
 
 Therm2 checks for a different GitHub release version at startup and offers to open the
 releases page. Disable “Check for updates on startup” in Preferences to turn this off.
@@ -18,7 +18,7 @@ releases page. Disable “Check for updates on startup” in Preferences to turn
 - Find, copy/paste, ⌘+/⌘− to zoom
 - Drop files, folders, screenshots, or images to insert shell-quoted paths
 - Pinch to resize the font right in the terminal
-- Native preferences: colors, font, border margin, glassy window with optional blur and adjustable opacity, dimming, start directory
+- Native preferences: colors, font, border margin, glassy window with optional blur and adjustable opacity, dimming, start directory, shell or start command
 - Bundled retro fonts, registered for this app only
 - New tabs and splits inherit the active shell's directory
 - Run a command with `Therm2 -e command [args...]`
@@ -46,6 +46,18 @@ login shell. Launching without `-e` keeps the usual behavior.
 
 You can also use `open -na Therm2 --args -e top` to launch a separate instance;
 invoke the executable directly when the caller's directory and environment matter.
+
+## Open a folder
+
+Open a folder with the app to get a new window there, in the instance that is already
+running:
+
+```sh
+open -a Therm2 ~/projects
+```
+
+This suits global hotkey tools: unlike `open -na`, it does not start another instance
+with its own Dock icon. A file opens its containing folder.
 
 ## Design
 
