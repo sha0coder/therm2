@@ -350,6 +350,62 @@ struct ProcessTests {
         try await waitFor("WINCH:", in: pane)
     }
 
+    @Test func cyclingMaximizedPanesKeepsAllPTYsAtContentSize() throws {
+        let controller = TerminalWindowController()
+        let window = try #require(controller.window)
+        defer { window.close() }
+        controller.newTab()
+        let tab = try #require(controller.selectedTab)
+        controller.split(vertical: true)
+        controller.split(vertical: false)
+        let panes = tab.panes
+        try #require(panes.count == 3)
+        let splitFrames = panes.map { $0.layoutView.frame }
+        tab.togglePaneMaximized()
+
+        func expectMaximized(_ active: TerminalPane) {
+            #expect(window.firstResponder === active)
+            for pane in panes {
+                #expect(pane.layoutView.superview === tab.displayedView)
+                #expect(pane.layoutView.isHidden == (pane !== active))
+                #expect(pane.layoutView.frame == tab.displayedView.bounds)
+                var size = winsize()
+                #expect(ioctl(pane.process.childfd, TIOCGWINSZ, &size) == 0)
+                #expect(Int(size.ws_row) == active.terminalDimensions.rows)
+                #expect(Int(size.ws_col) == active.terminalDimensions.cols)
+            }
+        }
+
+        expectMaximized(panes[2])
+        let observers = panes.map { pane in
+            pane.postsFrameChangedNotifications = true
+            return NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification, object: pane, queue: nil
+            ) { _ in
+                Issue.record("Cycling maximized panes changed a terminal frame")
+            }
+        }
+        tab.cyclePane(by: 1)
+        expectMaximized(panes[0])
+        tab.cyclePane(by: 1)
+        expectMaximized(panes[1])
+        tab.cyclePane(by: -1)
+        expectMaximized(panes[0])
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+
+        tab.togglePaneMaximized()
+        #expect(panes.map { $0.layoutView.frame } == splitFrames)
+        #expect(panes.allSatisfy { !$0.layoutView.isHidden })
+
+        tab.togglePaneMaximized()
+        let originalSize = tab.displayedView.bounds.size
+        window.setContentSize(NSSize(width: originalSize.width - 100, height: originalSize.height - 100))
+        #expect(tab.displayedView.bounds.size != originalSize)
+        expectMaximized(panes[0])
+        tab.cyclePane(by: -1)
+        expectMaximized(panes[2])
+    }
+
     @Test func missingProcessesAndDirectoriesFailCleanly() {
         #expect(WorkingDirectory.path(of: -1) == nil)
         #expect(!WorkingDirectory.valid("/this/directory/does/not/exist"))

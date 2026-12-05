@@ -11,13 +11,18 @@ final class TerminalTab: LocalProcessTerminalViewDelegate {
             guard activePane !== oldValue else { return }
             oldValue.setFocused(false)
             activePane.setFocused(true)
+            if isPaneMaximized {
+                oldValue.layoutView.isHidden = true
+                activePane.layoutView.isHidden = false
+            }
         }
     }
     var panes: [TerminalPane] { Self.panes(in: root) }
     var title: String { panes.map(\.title).filter { !$0.isEmpty }.joined(separator: " · ") }
-    private var maximizedPlaceholder: PanePlaceholder?
-    var isPaneMaximized: Bool { maximizedPlaceholder != nil }
-    var displayedView: NSView { maximizedPlaceholder?.paneView ?? root }
+    private var maximizedView: NSView?
+    private var placeholders: [ObjectIdentifier: PanePlaceholder] = [:]
+    var isPaneMaximized: Bool { maximizedView != nil }
+    var displayedView: NSView { maximizedView ?? root }
 
     convenience init(directory: String, command: LaunchCommand? = nil) {
         self.init(pane: TerminalPane(directory: directory, command: command))
@@ -37,6 +42,11 @@ final class TerminalTab: LocalProcessTerminalViewDelegate {
         controller?.updateWindowTitle()
     }
 
+    func layout(in frame: NSRect) {
+        root.frame = frame
+        maximizedView?.frame = frame
+    }
+
     @discardableResult
     func split(vertical: Bool) -> TerminalPane? {
         guard canSplitActivePane(vertical: vertical) else { return nil }
@@ -47,7 +57,7 @@ final class TerminalTab: LocalProcessTerminalViewDelegate {
     }
 
     private func canSplitActivePane(vertical: Bool) -> Bool {
-        let view = maximizedPlaceholder ?? activePane.layoutView
+        let view = splitLeaf(for: activePane)
         let minimum = SplitView.minimumSize(of: view)
         let available = vertical ? view.bounds.width : view.bounds.height
         let paneMinimum = vertical ? minimum.width : minimum.height
@@ -75,12 +85,9 @@ final class TerminalTab: LocalProcessTerminalViewDelegate {
     func moveActivePane(to destination: TerminalTab?) -> TerminalTab? {
         guard destination !== self else { return self }
         guard destination?.canSplitActivePane(vertical: true) ?? true else { return nil }
-        let wasMaximized = isPaneMaximized
         displayedView.removeFromSuperview()
-        setPaneMaximized(false)
         let pane = activePane
         removePane(pane)
-        setPaneMaximized(wasMaximized)
         if let destination {
             destination.insert(pane, vertical: true)
             return destination
@@ -91,47 +98,45 @@ final class TerminalTab: LocalProcessTerminalViewDelegate {
     func close(_ pane: TerminalPane) {
         guard panes.contains(where: { $0 === pane }) else { return }
         let savedFocus = pane === activePane ? nil : TerminalWindowController.SavedFocus(controller?.window?.firstResponder)
-        let wasMaximized = isPaneMaximized
-        setPaneMaximized(false)
-        let paneView = pane.layoutView
-        guard paneView.superview is SplitView else {
+        guard root is SplitView else {
             controller?.closeTab(self)
             return
         }
         pane.stop()
         removePane(pane)
-        setPaneMaximized(wasMaximized)
         controller?.layoutChanged(in: self, restoringFocus: savedFocus)
     }
 
     private func removePane(_ pane: TerminalPane) {
-        let paneView = pane.layoutView
-        guard let parent = paneView.superview as? SplitView else {
-            paneView.removeFromSuperview()
+        let leaf = splitLeaf(for: pane)
+        guard let parent = leaf.superview as? SplitView else {
+            leaf.removeFromSuperview()
             return
         }
-        let sibling = parent.subviews.first { $0 !== paneView }!
+        let sibling = parent.subviews.first { $0 !== leaf }!
         if activePane === pane { activePane = Self.panes(in: sibling)[0] }
-        paneView.removeFromSuperview()
+        if let placeholder = placeholders.removeValue(forKey: ObjectIdentifier(pane)) {
+            placeholder.paneView.removeFromSuperview()
+            placeholder.paneView.isHidden = false
+        }
+        leaf.removeFromSuperview()
         sibling.removeFromSuperview()
         replace(parent, with: sibling)
+        if root is PanePlaceholder { setPaneMaximized(false) }
     }
 
     func stop() { Self.stopAll([self]) }
 
     static func stopAll(_ tabs: [TerminalTab]) {
-        for tab in tabs { tab.setPaneMaximized(false) }
         TerminalPane.stopAll(tabs.flatMap(\.panes))
     }
 
     func cyclePane(by delta: Int) {
         let all = panes
         guard let index = all.firstIndex(where: { $0 === activePane }) else { return }
-        let wasMaximized = isPaneMaximized
-        setPaneMaximized(false)
-        activePane = all[(index + delta + all.count) % all.count]
-        setPaneMaximized(wasMaximized)
-        controller?.layoutChanged(in: self)
+        let pane = all[(index + delta + all.count) % all.count]
+        focus(pane)
+        if controller?.selectedTab === self { controller?.window?.makeFirstResponder(pane) }
     }
 
     func swapPane(by delta: Int) {
@@ -139,15 +144,12 @@ final class TerminalTab: LocalProcessTerminalViewDelegate {
         guard all.count > 1, let index = all.firstIndex(where: { $0 === activePane }) else { return }
         let other = all[(index + delta + all.count) % all.count]
         guard other !== activePane else { return }
-        let wasMaximized = isPaneMaximized
-        setPaneMaximized(false)
-        let paneView = activePane.layoutView
-        let otherView = other.layoutView
+        let paneView = splitLeaf(for: activePane)
+        let otherView = splitLeaf(for: other)
         let placeholder = NSView(frame: paneView.frame)
         replace(paneView, with: placeholder)
         replace(otherView, with: paneView)
         replace(placeholder, with: otherView)
-        setPaneMaximized(wasMaximized)
         controller?.layoutChanged(in: self)
     }
 
@@ -157,21 +159,35 @@ final class TerminalTab: LocalProcessTerminalViewDelegate {
     }
 
     private func setPaneMaximized(_ maximized: Bool) {
-        if !maximized, let placeholder = maximizedPlaceholder {
-            let pane = placeholder.pane
-            let paneView = pane.layoutView
-            paneView.removeFromSuperview()
-            paneView.frame = placeholder.frame
-            placeholder.superview?.replaceSubview(placeholder, with: paneView)
-            maximizedPlaceholder = nil
-        } else if maximized, maximizedPlaceholder == nil, let parent = activePane.layoutView.superview as? SplitView {
-            let paneView = activePane.layoutView
-            let placeholder = PanePlaceholder(pane: activePane)
-            parent.replaceSubview(paneView, with: placeholder)
+        if !maximized, let maximizedView {
+            maximizedView.removeFromSuperview()
+            for placeholder in placeholders.values {
+                let paneView = placeholder.paneView
+                paneView.removeFromSuperview()
+                replace(placeholder, with: paneView)
+                paneView.isHidden = false
+            }
+            placeholders.removeAll()
+            self.maximizedView = nil
+        } else if maximized, maximizedView == nil, root is SplitView {
+            let view = NSView(frame: root.frame)
             root.removeFromSuperview()
-            maximizedPlaceholder = placeholder
-            paneView.frame = root.bounds
+            // Keep the split geometry in placeholders so every terminal can stay full-size.
+            for pane in panes {
+                let paneView = pane.layoutView
+                let placeholder = PanePlaceholder(pane: pane)
+                replace(paneView, with: placeholder)
+                placeholders[ObjectIdentifier(pane)] = placeholder
+                paneView.isHidden = pane !== activePane
+                paneView.frame = view.bounds
+                view.addSubview(paneView)
+            }
+            maximizedView = view
         }
+    }
+
+    private func splitLeaf(for pane: TerminalPane) -> NSView {
+        placeholders[ObjectIdentifier(pane)] ?? pane.layoutView
     }
 
     /// Move the nearest divider on the requested axis, preserving all other ratios.

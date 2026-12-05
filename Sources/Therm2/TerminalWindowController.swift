@@ -156,7 +156,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
     func closeTab(_ tab: TerminalTab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         tab.stop()
-        tab.root.removeFromSuperview()
+        tab.displayedView.removeFromSuperview()
         tabs.remove(at: index)
         if tabs.isEmpty { window?.close(); return }
         if index == selectedIndex {
@@ -252,7 +252,7 @@ final class TerminalWindowController: NSWindowController, NSWindowDelegate {
         let safeTop = titlebarHeight + (isFastFullscreen && !ignoresNotchInFullscreen
             ? (window?.screen?.safeAreaInsets.top ?? 0) : 0)
         let height = max(0, content.bounds.height - safeTop - barHeight)
-        tab.displayedView.frame = NSRect(x: 0, y: barHeight, width: content.bounds.width, height: height)
+        tab.layout(in: NSRect(x: 0, y: barHeight, width: content.bounds.width, height: height))
         tabBar.frame = NSRect(x: 0, y: 0, width: content.bounds.width, height: barHeight)
         let minimum = SplitView.minimumSize(of: tab.displayedView)
         window?.contentMinSize = NSSize(width: max(320, minimum.width), height: max(180, minimum.height + barHeight + safeTop))
