@@ -23,7 +23,7 @@ The first build downloads dependencies; `Package.resolved` pins the resolution.
 
 ## Dependency patches
 
-Therm2 pins SwiftTerm release `v1.99.5` at `ec2cb009ad72ff56ef7046c5977278ea674f4f85`.
+Therm2 pins SwiftTerm release `v1.99.6` at `2ac12e98beadedc67cd56e622285a38f369075b8`.
 `make`, `make debug`, and `make test` apply the dependency patches after resolution.
 `make prepare` applies them without building. Preparation accepts a clean checkout or
 one with earlier patches applied, and stops if the SwiftTerm revision or patch state is
@@ -33,13 +33,10 @@ unexpected. A direct `swift build` requires a prepared checkout.
   [Feature patch](../patches/swiftterm-horizontal-scroll.patch), [review fixes](../patches/swiftterm-horizontal-scroll-review.patch)
 - Foreground brightness preserves the handling of explicit underline colors on bold text.
   [Patch](../patches/swiftterm-foreground-brightness.patch)
-- SwiftTerm now includes style reclamation, OSC 22 pointer shapes, and link cursor support.
-  The selected pointer shape takes precedence over the link hover cursor.
-- The local-link resolver uses the pane’s PTY directory when opening a link. Command-hover
-  shows the original target, and deferred `openDefault()` calls use the directory at the
-  time they run. The cursor caches the opening verdict while hovering. Numeric URLs
-  such as `tel:5551234` and `vscode:123` keep their usual policy.
-  [Resolver patch](../patches/swiftterm-local-links.patch), [link policy patch](../patches/swiftterm-local-link-policy.patch)
+- SwiftTerm includes style reclamation, OSC 22 pointer shapes, and link cursor support.
+- OSC 22 pointer shapes take precedence over the link hover cursor. Numeric targets
+  such as `vscode:123` keep their URL policy.
+  [Patch](../patches/swiftterm-link-compatibility.patch)
 
 Unlimited scrollback grows the history buffer on demand instead of preallocating
 a large fixed limit. Limited mode keeps 0–1,000,000 lines above the visible screen;
@@ -55,6 +52,8 @@ precedence; a missing `/patches/example.patch` also tries `patches/example.patch
 that directory. Tilde paths and line/column suffixes are supported. Resolved files still
 pass through SwiftTerm's checks before opening; URLs with schemes keep their usual behavior.
 Activatable links show a pointing hand; modifier-gated links use it while Command is held.
+SwiftTerm's Command-hover preview shows the resolved OSC 8 target and marks blocked links.
+Deferred `openDefault()` calls use the pane directory at the time they run.
 
 ## Metal renderer
 

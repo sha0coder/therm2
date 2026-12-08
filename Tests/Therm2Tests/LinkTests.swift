@@ -75,40 +75,35 @@ struct LinkTests {
         #expect(view.pointerCursor(at: point, modifiers: .command) === NSCursor.pointingHand)
     }
 
-    @Test func previewShowsTheOriginalTargetAndOpeningResolvesItInThePane() async throws {
+    @Test func previewAndOpeningResolveTheTargetInThePane() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
         let readme = try file("README", in: root)
         let pane = TerminalPane(directory: root.path)
-        let resolver = try #require(pane.localLinkResolver)
-        var resolutions = 0
-        pane.localLinkResolver = { link, shellDirectory in
-            resolutions += 1
-            return resolver(link, shellDirectory)
-        }
 
         pane.previewUrl(payload: ";README:12")
-        #expect(pane.urlPreview?.stringValue == "README:12")
-        #expect(resolutions == 0)
+        #expect(pane.urlPreview?.stringValue == readme.standardizedFileURL.resolvingSymlinksInPath().path)
         #expect(await activate("README:12", in: pane).links == [canonical(readme)])
-        #expect(resolutions == 1)
+
+        pane.previewUrl(payload: ";missing.txt")
+        #expect(pane.urlPreview?.stringValue == "missing.txt (blocked)")
     }
 
     @Test(arguments: [false, true])
     func relativeAndLeadingSlashLinksUseThePaneDirectory(explicit: Bool) async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let patch = try file("patches/swiftterm-local-links.patch", in: root)
+        let patch = try file("patches/fix.patch", in: root)
         let spaced = try file("patches/a patch.patch", in: root)
         let literal = try file("patches/source.swift:42", in: root)
         let source = try file("source.swift", in: root)
         let literalBasename = try file("source.swift:42", in: root)
         let pane = TerminalPane(directory: root.path)
         for (link, expected) in [
-            ("patches/swiftterm-local-links.patch", patch),
-            ("/patches/swiftterm-local-links.patch", patch),
-            ("./patches/swiftterm-local-links.patch", patch),
-            ("/patches/swiftterm-local-links.patch:12:4", patch),
+            ("patches/fix.patch", patch),
+            ("/patches/fix.patch", patch),
+            ("./patches/fix.patch", patch),
+            ("/patches/fix.patch:12:4", patch),
             ("patches/a patch.patch", spaced),
             ("patches/source.swift:42", literal),
             ("source.swift:12", source),
@@ -151,7 +146,11 @@ struct LinkTests {
         let sibling = TerminalPane(directory: secondDirectory.path)
         #expect(await activate("/patches/fix.patch", in: pane).links == [canonical(first)])
         #expect(await activate("/patches/fix.patch", in: sibling).links == [canonical(second)])
+        pane.previewUrl(payload: ";/patches/fix.patch")
+        #expect(pane.urlPreview?.stringValue == first.standardizedFileURL.resolvingSymlinksInPath().path)
         pane.updateDirectory(secondDirectory.absoluteString)
+        pane.previewUrl(payload: ";/patches/fix.patch")
+        #expect(pane.urlPreview?.stringValue == second.standardizedFileURL.resolvingSymlinksInPath().path)
         #expect(await activate("/patches/fix.patch", in: pane).links == [canonical(second)])
     }
 
@@ -179,22 +178,24 @@ struct LinkTests {
         #expect(result.alerts == ["Link blocked"])
     }
 
-    @Test func webAndCustomSchemesKeepTheirUsualPolicy() async throws {
+    @Test(arguments: [false, true])
+    func webAndCustomSchemesKeepTheirUsualPolicy(explicit: Bool) async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
         // A numeric URL target must not be mistaken for a filename with a line number.
         _ = try file("tel:5551234", in: root)
+        _ = try file("vscode:123", in: root)
         let pane = TerminalPane(directory: root.path)
         for link in ["https://example.com/patches/fix.patch", "mailto:example@example.com"] {
-            let result = await activate(link, in: pane)
+            let result = await activate(link, in: pane, explicit: explicit)
             #expect(result.links == [link])
             #expect(result.alerts.isEmpty)
         }
         for link in ["ssh://example.com", "tel:5551234", "custom:123", "vscode:123"] {
-            let cancelled = await activate(link, in: pane)
+            let cancelled = await activate(link, in: pane, explicit: explicit)
             #expect(cancelled.links.isEmpty)
             #expect(cancelled.alerts == ["Open link from terminal output?"])
-            let confirmed = await activate(link, in: pane, response: .alertSecondButtonReturn)
+            let confirmed = await activate(link, in: pane, explicit: explicit, response: .alertSecondButtonReturn)
             #expect(confirmed.links == [link])
         }
     }

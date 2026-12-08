@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [.executable(name: "Therm2", targets: ["Therm2"])],
     dependencies: [
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", revision: "ec2cb009ad72ff56ef7046c5977278ea674f4f85", traits: [])
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", revision: "2ac12e98beadedc67cd56e622285a38f369075b8", traits: [])
     ],
     targets: [
         .executableTarget(name: "Therm2", dependencies: ["SwiftTerm"]),

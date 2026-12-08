@@ -71,16 +71,15 @@ final class TerminalPane: LocalProcessTerminalView {
         suspendsRenderingWhenNotVisible = true
         setAccessibilityLabel("Terminal")
         registerForDraggedTypes(TerminalDrop.pasteboardTypes)
-        // Resolve links against the PTY directory. The text preview shows
-        // the original link; SwiftTerm caches the cursor verdict while hovering.
-        usesDefaultLinkPolicyForPreview = false
-        localLinkResolver = { [weak self] link, _ in
-            guard let self else { return nil }
-            return TerminalLink.fileURL(link, directory: self.currentWorkingDirectory)
-        }
     }
 
     required init?(coder: NSCoder) { fatalError("Use init(directory:)") }
+
+    override func resolveLocalLink(_ link: String, shellDirectory: URL?) -> TerminalLocalLinkResolution {
+        // The PTY's directory also works for shells that do not report OSC 7.
+        guard let url = TerminalLink.fileURL(link, directory: currentWorkingDirectory) else { return .blocked }
+        return .file(url)
+    }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard !stopped, TerminalDrop.canRead(sender.draggingPasteboard) else { return [] }
@@ -245,10 +244,10 @@ final class TerminalPane: LocalProcessTerminalView {
         // Ignore OSC 7 from SSH hosts; a remote path is not a local launch directory.
         let host = url.host ?? ""
         guard host.isEmpty || host == "localhost" || host == ProcessInfo.processInfo.hostName else { return }
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
-            self.directory = url.path
-        }
+        let path = url.path
+        guard path != self.directory, WorkingDirectory.valid(path) else { return }
+        self.directory = path
+        invalidateLocalLinkResolution()
     }
 
     func showLaunchError(_ error: LocalProcessError) {

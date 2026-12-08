@@ -4,13 +4,13 @@ cd "$(dirname "$0")/.."
 scratch=${THERM2_BUILD_PATH:-.build}
 swift package --scratch-path "$scratch" resolve "$@"
 checkout="$scratch/checkouts/SwiftTerm"
-expected=ec2cb009ad72ff56ef7046c5977278ea674f4f85
+expected=2ac12e98beadedc67cd56e622285a38f369075b8
 if [ "$(git -C "$checkout" rev-parse HEAD)" != "$expected" ]; then
     echo 'SwiftTerm revision changed; review the dependency patches before building.' >&2
     exit 1
 fi
-patches="horizontal-scroll foreground-brightness unlimited-scrollback local-links
-    horizontal-scroll-review local-link-policy release-trimmed-history"
+patches="horizontal-scroll foreground-brightness unlimited-scrollback
+    horizontal-scroll-review link-compatibility release-trimmed-history"
 
 # Later patches can change earlier hunks. Recreate the successive trees in a
 # temporary index and find the last one already present in the checkout.

@@ -430,7 +430,10 @@ struct ProcessTests {
         defer { pane.terminate() }
         try await waitFor("READY", in: pane)
         #expect(pane.newSessionDirectory == NSHomeDirectory())
-        let resolved = try #require(pane.localLinkResolver?("/patch.txt", nil))
+        guard case .file(let resolved) = pane.resolveLocalLink("/patch.txt", shellDirectory: nil) else {
+            Issue.record("Expected the link to resolve from the shell's working directory")
+            return
+        }
         #expect(resolved.resolvingSymlinksInPath() == file.resolvingSymlinksInPath())
     }
 }
