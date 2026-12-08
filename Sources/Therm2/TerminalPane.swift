@@ -141,6 +141,35 @@ final class TerminalPane: LocalProcessTerminalView {
         font = Preferences.shared.font(size: size)
     }
 
+    enum PageKeyAction: Equatable {
+        case send([UInt8])
+        case scroll(up: Bool)
+    }
+
+    /// Page Up and Page Down belong to the program, as in xterm; Shift scrolls the history.
+    /// SwiftTerm alone scrolls instead unless the program enabled application cursor keys,
+    /// which full-screen programs such as radare2's visual mode do not.
+    static func pageKeyAction(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> PageKeyAction? {
+        guard keyCode == 116 || keyCode == 121 else { return nil }
+        let up = keyCode == 116
+        switch modifiers.intersection([.command, .shift, .option, .control]) {
+        case []: return .send(up ? EscapeSequences.cmdPageUp : EscapeSequences.cmdPageDown)
+        case .shift: return .scroll(up: up)
+        default: return nil
+        }
+    }
+
+    func handlePageKey(_ event: NSEvent) -> Bool {
+        guard let action = Self.pageKeyAction(keyCode: event.keyCode, modifiers: event.modifierFlags) else {
+            return false
+        }
+        switch action {
+        case .send(let bytes): send(bytes)
+        case .scroll(let up): if up { pageUp() } else { pageDown() }
+        }
+        return true
+    }
+
     override func magnify(with event: NSEvent) {
         if event.phase.contains(.began) { window?.makeFirstResponder(self) }
         applyMagnification(event.magnification, phase: event.phase)
