@@ -12,6 +12,7 @@ final class TerminalWindow: NSWindow {
 
     override func sendEvent(_ event: NSEvent) {
         if isKeyWindow, event.type == .mouseMoved { focusPane(at: event.locationInWindow) }
+        if event.type == .keyDown, let pane = firstResponder as? TerminalPane, pane.handlePageKey(event) { return }
         super.sendEvent(event)
     }
 
